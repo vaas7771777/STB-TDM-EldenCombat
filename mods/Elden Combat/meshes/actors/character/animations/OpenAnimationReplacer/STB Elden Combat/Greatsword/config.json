@@ -1,0 +1,25 @@
+{
+  "name": "Greatsword (player)",
+  "description": "Атаки из пакета TSWElden для игрока в STB.",
+  "priority": 93700101,
+  "triggersFromAnnotationsOnly": true,
+  "ignoreDontConvertAnnotationsToTriggersFlag": true,
+  "conditions": [
+    {
+      "condition": "IsActorBase",
+      "requiredVersion": "1.0.0.0",
+      "Actor base": {
+        "pluginName": "Skyrim.esm",
+        "formID": "7"
+      }
+    },
+    {
+      "condition": "IsEquippedType",
+      "requiredVersion": "1.0.0.0",
+      "Type": {
+        "value": 5.0
+      },
+      "Left hand": false
+    }
+  ]
+}

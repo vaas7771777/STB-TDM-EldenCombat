@@ -1,0 +1,15 @@
+**/build/
+**/build-*/
+**/out/
+.vs/
+.vscode/
+*.pdb
+*.obj
+*.exp
+*.lib
+*.user
+CMakeUserPresets.json
+mods/*/meta.ini
+mods/*/SKSE/Plugins/STBFreeDodgeTrace.ini
+__pycache__/
+*.log

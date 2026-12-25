@@ -1,0 +1,19 @@
+{
+  "name": "xpe_magcastmt_1",
+  "description": "base(1) \u002B slot(0)",
+  "priority": 2147483622,
+  "conditions": [
+    {
+      "condition": "CompareValues",
+      "requiredVersion": "1.0.0.0",
+      "Value A": {
+        "graphVariable": "FNISaa_magcastmt",
+        "graphVariableType": "Int"
+      },
+      "Comparison": "==",
+      "Value B": {
+        "value": 1
+      }
+    }
+  ]
+}

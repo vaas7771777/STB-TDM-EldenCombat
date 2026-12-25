@@ -1,0 +1,19 @@
+{
+  "name": "xpe_magmt_1",
+  "description": "base(1) \u002B slot(0)",
+  "priority": 2147483619,
+  "conditions": [
+    {
+      "condition": "CompareValues",
+      "requiredVersion": "1.0.0.0",
+      "Value A": {
+        "graphVariable": "FNISaa_magmt",
+        "graphVariableType": "Int"
+      },
+      "Comparison": "==",
+      "Value B": {
+        "value": 1
+      }
+    }
+  ]
+}

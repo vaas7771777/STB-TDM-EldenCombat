@@ -1,0 +1,64 @@
+{
+  "name": "Kw Katana heavy 1 charge (player)",
+  "description": "Атаки из пакета TSWElden для игрока в STB.",
+  "priority": 93700274,
+  "triggersFromAnnotationsOnly": true,
+  "ignoreDontConvertAnnotationsToTriggersFlag": true,
+  "conditions": [
+    {
+      "condition": "IsActorBase",
+      "requiredVersion": "1.0.0.0",
+      "Actor base": {
+        "pluginName": "Skyrim.esm",
+        "formID": "7"
+      }
+    },
+    {
+      "condition": "IsEquippedType",
+      "requiredVersion": "1.0.0.0",
+      "Type": {
+        "value": 1.0
+      },
+      "Left hand": false
+    },
+    {
+      "condition": "IsEquippedHasKeyword",
+      "requiredVersion": "1.0.0.0",
+      "Keyword": {
+        "form": {
+          "pluginName": "STB.esp",
+          "formID": "1900E"
+        }
+      },
+      "Left hand": false
+    },
+    {
+      "condition": "CompareValues",
+      "requiredVersion": "1.0.0.0",
+      "Value A": {
+        "form": {
+          "pluginName": "STB_EldenCombat.esp",
+          "formID": "91B"
+        }
+      },
+      "Comparison": "==",
+      "Value B": {
+        "value": 1.0
+      }
+    },
+    {
+      "condition": "CompareValues",
+      "requiredVersion": "1.0.0.0",
+      "Value A": {
+        "form": {
+          "pluginName": "STB_EldenCombat.esp",
+          "formID": "916"
+        }
+      },
+      "Comparison": "==",
+      "Value B": {
+        "value": 1.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "name": "xpe_dageqp_5",
+  "description": "base(1) \u002B slot(4)",
+  "priority": 2147483625,
+  "conditions": [
+    {
+      "condition": "CompareValues",
+      "requiredVersion": "1.0.0.0",
+      "Value A": {
+        "graphVariable": "FNISaa_dageqp",
+        "graphVariableType": "Int"
+      },
+      "Comparison": "==",
+      "Value B": {
+        "value": 5
+      }
+    }
+  ]
+}

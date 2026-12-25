@@ -1,0 +1,19 @@
+{
+  "name": "xpe_1hmeqp_3",
+  "description": "base(1) \u002B slot(2)",
+  "priority": 2147483643,
+  "conditions": [
+    {
+      "condition": "CompareValues",
+      "requiredVersion": "1.0.0.0",
+      "Value A": {
+        "graphVariable": "FNISaa_1hmeqp",
+        "graphVariableType": "Int"
+      },
+      "Comparison": "==",
+      "Value B": {
+        "value": 3
+      }
+    }
+  ]
+}

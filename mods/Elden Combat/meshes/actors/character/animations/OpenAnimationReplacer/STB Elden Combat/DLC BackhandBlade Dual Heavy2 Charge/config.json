@@ -1,0 +1,82 @@
+{
+  "name": "Elden Ring DLC BackhandBlade Dual Heavy2 Charge",
+  "priority": 93701938,
+  "conditions": [
+    {
+      "condition": "IsActorBase",
+      "requiredVersion": "1.0.0.0",
+      "Actor base": {
+        "pluginName": "Skyrim.esm",
+        "formID": "7"
+      }
+    },
+    {
+      "condition": "IsEquippedHasKeyword",
+      "requiredVersion": "1.0.0.0",
+      "Keyword": {
+        "form": {
+          "pluginName": "STB_EldenDLC.esp",
+          "formID": "804"
+        }
+      },
+      "Left hand": false
+    },
+    {
+      "condition": "IsEquippedType",
+      "requiredVersion": "1.0.0.0",
+      "Type": {
+        "value": 1.0
+      },
+      "Left hand": false
+    },
+    {
+      "condition": "CompareValues",
+      "requiredVersion": "1.0.0.0",
+      "Value A": {
+        "form": {
+          "pluginName": "STB_EldenCombat.esp",
+          "formID": "916"
+        }
+      },
+      "Comparison": "==",
+      "Value B": {
+        "value": 2.0
+      }
+    },
+    {
+      "condition": "CompareValues",
+      "requiredVersion": "1.0.0.0",
+      "Value A": {
+        "form": {
+          "pluginName": "STB_EldenCombat.esp",
+          "formID": "91B"
+        }
+      },
+      "Comparison": "==",
+      "Value B": {
+        "value": 1.0
+      }
+    },
+    {
+      "condition": "IsEquippedHasKeyword",
+      "requiredVersion": "1.0.0.0",
+      "Keyword": {
+        "form": {
+          "pluginName": "STB_EldenDLC.esp",
+          "formID": "804"
+        }
+      },
+      "Left hand": true
+    },
+    {
+      "condition": "IsEquippedType",
+      "requiredVersion": "1.0.0.0",
+      "Type": {
+        "value": 1.0
+      },
+      "Left hand": true
+    }
+  ],
+  "triggersFromAnnotationsOnly": true,
+  "ignoreDontConvertAnnotationsToTriggersFlag": true
+}

@@ -1,0 +1,47 @@
+{
+  "name": "Pair Waraxe Dagger paired 3 (player)",
+  "description": "Атаки из пакета TSWElden для игрока в STB.",
+  "priority": 93700234,
+  "triggersFromAnnotationsOnly": true,
+  "ignoreDontConvertAnnotationsToTriggersFlag": true,
+  "conditions": [
+    {
+      "condition": "IsActorBase",
+      "requiredVersion": "1.0.0.0",
+      "Actor base": {
+        "pluginName": "Skyrim.esm",
+        "formID": "7"
+      }
+    },
+    {
+      "condition": "IsEquippedType",
+      "requiredVersion": "1.0.0.0",
+      "Type": {
+        "value": 3.0
+      },
+      "Left hand": false
+    },
+    {
+      "condition": "IsEquippedType",
+      "requiredVersion": "1.0.0.0",
+      "Type": {
+        "value": 2.0
+      },
+      "Left hand": true
+    },
+    {
+      "condition": "CompareValues",
+      "requiredVersion": "1.0.0.0",
+      "Value A": {
+        "form": {
+          "pluginName": "STB_EldenCombat.esp",
+          "formID": "917"
+        }
+      },
+      "Comparison": "==",
+      "Value B": {
+        "value": 3.0
+      }
+    }
+  ]
+}

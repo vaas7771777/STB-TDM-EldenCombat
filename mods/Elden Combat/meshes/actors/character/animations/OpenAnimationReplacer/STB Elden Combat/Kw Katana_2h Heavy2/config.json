@@ -1,0 +1,67 @@
+{
+  "name": "Kw Katana_2h heavy 2 (player)",
+  "description": "Атаки из пакета TSWElden для игрока в STB.",
+  "priority": 93700292,
+  "triggersFromAnnotationsOnly": true,
+  "ignoreDontConvertAnnotationsToTriggersFlag": true,
+  "conditions": [
+    {
+      "condition": "IsActorBase",
+      "requiredVersion": "1.0.0.0",
+      "Actor base": {
+        "pluginName": "Skyrim.esm",
+        "formID": "7"
+      }
+    },
+    {
+      "condition": "IsEquippedType",
+      "requiredVersion": "1.0.0.0",
+      "Type": {
+        "value": 5.0
+      },
+      "Left hand": false
+    },
+    {
+      "condition": "OR",
+      "requiredVersion": "1.0.0.0",
+      "Conditions": [
+        {
+          "condition": "IsEquippedHasKeyword",
+          "requiredVersion": "1.0.0.0",
+          "Keyword": {
+            "form": {
+              "pluginName": "STB.esp",
+              "formID": "19010"
+            }
+          },
+          "Left hand": false
+        },
+        {
+          "condition": "IsEquippedHasKeyword",
+          "requiredVersion": "1.0.0.0",
+          "Keyword": {
+            "form": {
+              "pluginName": "STB.esp",
+              "formID": "1900E"
+            }
+          },
+          "Left hand": false
+        }
+      ]
+    },
+    {
+      "condition": "CompareValues",
+      "requiredVersion": "1.0.0.0",
+      "Value A": {
+        "form": {
+          "pluginName": "STB_EldenCombat.esp",
+          "formID": "916"
+        }
+      },
+      "Comparison": "==",
+      "Value B": {
+        "value": 2.0
+      }
+    }
+  ]
+}

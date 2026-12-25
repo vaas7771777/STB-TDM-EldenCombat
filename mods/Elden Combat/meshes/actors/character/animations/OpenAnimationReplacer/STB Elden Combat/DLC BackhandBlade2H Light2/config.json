@@ -1,0 +1,49 @@
+{
+  "name": "Elden Ring DLC BackhandBlade2H Light2",
+  "priority": 93701846,
+  "conditions": [
+    {
+      "condition": "IsActorBase",
+      "requiredVersion": "1.0.0.0",
+      "Actor base": {
+        "pluginName": "Skyrim.esm",
+        "formID": "7"
+      }
+    },
+    {
+      "condition": "IsEquippedHasKeyword",
+      "requiredVersion": "1.0.0.0",
+      "Keyword": {
+        "form": {
+          "pluginName": "STB_EldenDLC.esp",
+          "formID": "80E"
+        }
+      },
+      "Left hand": false
+    },
+    {
+      "condition": "IsEquippedType",
+      "requiredVersion": "1.0.0.0",
+      "Type": {
+        "value": 5.0
+      },
+      "Left hand": false
+    },
+    {
+      "condition": "CompareValues",
+      "requiredVersion": "1.0.0.0",
+      "Value A": {
+        "form": {
+          "pluginName": "STB_EldenCombat.esp",
+          "formID": "915"
+        }
+      },
+      "Comparison": "==",
+      "Value B": {
+        "value": 2.0
+      }
+    }
+  ],
+  "triggersFromAnnotationsOnly": true,
+  "ignoreDontConvertAnnotationsToTriggersFlag": true
+}

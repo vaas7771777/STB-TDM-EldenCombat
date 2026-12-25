@@ -1,0 +1,39 @@
+{
+  "name": "Mace left 4 (player)",
+  "description": "Атаки из пакета TSWElden для игрока в STB.",
+  "priority": 93700172,
+  "triggersFromAnnotationsOnly": true,
+  "ignoreDontConvertAnnotationsToTriggersFlag": true,
+  "conditions": [
+    {
+      "condition": "IsActorBase",
+      "requiredVersion": "1.0.0.0",
+      "Actor base": {
+        "pluginName": "Skyrim.esm",
+        "formID": "7"
+      }
+    },
+    {
+      "condition": "IsEquippedType",
+      "requiredVersion": "1.0.0.0",
+      "Type": {
+        "value": 4.0
+      },
+      "Left hand": true
+    },
+    {
+      "condition": "CompareValues",
+      "requiredVersion": "1.0.0.0",
+      "Value A": {
+        "form": {
+          "pluginName": "STB_EldenCombat.esp",
+          "formID": "918"
+        }
+      },
+      "Comparison": "==",
+      "Value B": {
+        "value": 4.0
+      }
+    }
+  ]
+}

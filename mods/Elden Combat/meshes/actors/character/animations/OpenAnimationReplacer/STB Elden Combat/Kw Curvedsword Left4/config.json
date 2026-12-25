@@ -1,0 +1,153 @@
+{
+  "name": "Kw Curvedsword left 4 (player)",
+  "description": "Атаки из пакета TSWElden для игрока в STB.",
+  "priority": 93700307,
+  "triggersFromAnnotationsOnly": true,
+  "ignoreDontConvertAnnotationsToTriggersFlag": true,
+  "conditions": [
+    {
+      "condition": "IsActorBase",
+      "requiredVersion": "1.0.0.0",
+      "Actor base": {
+        "pluginName": "Skyrim.esm",
+        "formID": "7"
+      }
+    },
+    {
+      "condition": "IsEquippedType",
+      "requiredVersion": "1.0.0.0",
+      "Type": {
+        "value": 1.0
+      },
+      "Left hand": true
+    },
+    {
+      "condition": "OR",
+      "requiredVersion": "1.0.0.0",
+      "Conditions": [
+        {
+          "condition": "IsEquipped",
+          "requiredVersion": "1.0.0.0",
+          "Form": {
+            "pluginName": "STB.esp",
+            "formID": "19C50"
+          },
+          "Left hand": true
+        },
+        {
+          "condition": "IsEquipped",
+          "requiredVersion": "1.0.0.0",
+          "Form": {
+            "pluginName": "STB.esp",
+            "formID": "17766"
+          },
+          "Left hand": true
+        },
+        {
+          "condition": "IsEquipped",
+          "requiredVersion": "1.0.0.0",
+          "Form": {
+            "pluginName": "STB.esp",
+            "formID": "16DDD"
+          },
+          "Left hand": true
+        },
+        {
+          "condition": "IsEquipped",
+          "requiredVersion": "1.0.0.0",
+          "Form": {
+            "pluginName": "STB.esp",
+            "formID": "16DE3"
+          },
+          "Left hand": true
+        },
+        {
+          "condition": "IsEquipped",
+          "requiredVersion": "1.0.0.0",
+          "Form": {
+            "pluginName": "STB.esp",
+            "formID": "16DE9"
+          },
+          "Left hand": true
+        },
+        {
+          "condition": "IsEquipped",
+          "requiredVersion": "1.0.0.0",
+          "Form": {
+            "pluginName": "STB.esp",
+            "formID": "16DEE"
+          },
+          "Left hand": true
+        },
+        {
+          "condition": "IsEquipped",
+          "requiredVersion": "1.0.0.0",
+          "Form": {
+            "pluginName": "STB.esp",
+            "formID": "16DEF"
+          },
+          "Left hand": true
+        },
+        {
+          "condition": "IsEquipped",
+          "requiredVersion": "1.0.0.0",
+          "Form": {
+            "pluginName": "Skyrim.esm",
+            "formID": "7A91A"
+          },
+          "Left hand": true
+        },
+        {
+          "condition": "IsEquipped",
+          "requiredVersion": "1.0.0.0",
+          "Form": {
+            "pluginName": "Dragonborn.esm",
+            "formID": "18DDD"
+          },
+          "Left hand": true
+        },
+        {
+          "condition": "IsEquipped",
+          "requiredVersion": "1.0.0.0",
+          "Form": {
+            "pluginName": "Dragonborn.esm",
+            "formID": "37FF2"
+          },
+          "Left hand": true
+        },
+        {
+          "condition": "IsEquipped",
+          "requiredVersion": "1.0.0.0",
+          "Form": {
+            "pluginName": "Dragonborn.esm",
+            "formID": "36689"
+          },
+          "Left hand": true
+        },
+        {
+          "condition": "IsEquipped",
+          "requiredVersion": "1.0.0.0",
+          "Form": {
+            "pluginName": "Dragonborn.esm",
+            "formID": "37FF3"
+          },
+          "Left hand": true
+        }
+      ]
+    },
+    {
+      "condition": "CompareValues",
+      "requiredVersion": "1.0.0.0",
+      "Value A": {
+        "form": {
+          "pluginName": "STB_EldenCombat.esp",
+          "formID": "918"
+        }
+      },
+      "Comparison": "==",
+      "Value B": {
+        "value": 4.0
+      }
+    }
+  ]
+}

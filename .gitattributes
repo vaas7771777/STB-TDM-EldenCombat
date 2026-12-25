@@ -1,0 +1,10 @@
+/mods/** -text
+*.fla binary
+*.swf binary
+*.hkx binary
+*.esp binary
+*.pex binary
+*.nif binary
+*.dll binary
+*.pdb binary
+SHA256SUMS text eol=lf

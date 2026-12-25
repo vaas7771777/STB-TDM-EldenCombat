@@ -1,0 +1,11 @@
+[submodule "src/TDM/extern/CommonLibSSE"]
+	path = src/TDM/extern/CommonLibSSE
+	url = https://github.com/alandtse/CommonLibVR.git
+	branch = ng
+[submodule "src/TDM/extern/GreenSock-AS2"]
+	path = src/TDM/extern/GreenSock-AS2
+	url = https://github.com/greensock/GreenSock-AS2
+[submodule "src/EldenCombat/CommonLibSSE"]
+	path = src/EldenCombat/CommonLibSSE
+	url = https://github.com/powerof3/CommonLibSSE.git
+	branch = dev
