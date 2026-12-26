@@ -40,7 +40,9 @@
 | 10 длинных мечей, включая меч генерала Туллия и сталгримовый | `erdlc_lightgreatsword1h` | 5 / 5 / 4 / 2 |
 | Железный, стальной, серебряный танто, танто Серебряной руки и «Жало осы» | `erdlc_backhandblade` | 6 / 6 / 6 / 2 |
 
-Для парной серии нужны два клинка одного набора. У танто обратный хват в третьем лице действует в обеих руках, в ножнах клинок возвращается в исходное положение. Двуручный вариант `erdlc_lightgreatsword` остаётся у тестового оружия DLC. В журнале `EC movesets` при полной загрузке STB ожидаются 10/10 и 5/5.
+Для парной серии нужны два клинка одного набора. В третьем лице одиночный танто и пара танто сохраняют обратный хват в стойке. В паре с обычным кинжалом, мечом, топором или булавой танто направлен вперёд. При отдельном ударе из набора обратного хвата клинок разворачивается на время этой анимации. Это работает в обеих руках. В ножнах сохраняется исходное положение.
+
+Двуручный вариант `erdlc_lightgreatsword` остаётся у тестового оружия DLC. В журнале `EC movesets` при полной загрузке STB ожидаются 10/10 и 5/5.
 
 ## Урон серий Elden Combat
 
@@ -63,6 +65,8 @@
 ```powershell
 python -X utf8 tools/attack_windows.py
 python -X utf8 tests/WeaponMovesets.py
+cl.exe /nologo /std:c++20 /EHsc /W4 /WX /utf-8 /Fe:build/BackhandGripTests.exe /Fo:build/BackhandGripTests.obj tests/BackhandGripTests.cpp
+./build/BackhandGripTests.exe
 cl.exe /nologo /std:c++20 /EHsc /W4 /WX /utf-8 /Fe:build/AttackDamageTests.exe /Fo:build/AttackDamageTests.obj tests/AttackDamageTests.cpp
 ./build/AttackDamageTests.exe
 ```
