@@ -422,9 +422,9 @@ namespace EldenCombo
 				for (const auto& [keyword, name] : g_keywords) {
 					if (weapon->HasKeyword(keyword)) {
 #ifdef TSW_STB_PORT
-						// OAR uses the ordinary dagger's heavy clips for a tanto + dagger.
-						// Fall through to [Weapons] for the same charge windows and damage.
-						if (a_kind == Kind::kHeavy && keyword == STBWeaponSets::backhand && STBWeaponSets::Hands(a_player).DaggerPower())
+						// A tanto + dagger uses the dagger set throughout, including
+						// charge preparation, sprint and the airborne attack.
+						if (keyword == STBWeaponSets::backhand && STBWeaponSets::Hands(a_player).MixedDaggers())
 							break;
 						if (name == "katana" && type == 5) {
 							return "katana_2h";

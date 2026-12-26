@@ -18,7 +18,7 @@ int main(int argc, char** argv)
 	constexpr Loadout tantoRight{ Tanto, Dagger };
 	constexpr Loadout tantoLeft{ Dagger, Tanto };
 	for (auto hands : { tantoRight, tantoLeft }) {
-		assert(hands.DaggerPower() && !hands.AtRest());
+		assert(hands.MixedDaggers() && !hands.AtRest());
 		Frame attack{ hands };
 		attack.Consider("1HM_AttackPower.hkx", "OpenAnimationReplacer/Dagger Heavy2 Charge/1HM_AttackPower.hkx", .4f);
 		assert(!attack.reverse);
@@ -27,7 +27,7 @@ int main(int argc, char** argv)
 	}
 	for (auto hands : { Loadout{ Tanto, Tanto }, Loadout{ Tanto, Other }, Loadout{ Tanto, Ordinary },
 		Loadout{ Backhand, Dagger }, Loadout{ Dagger, Dagger } })
-		assert(!hands.DaggerPower());
+		assert(!hands.MixedDaggers());
 
 	// The same vanilla slot is used by two tantos and by a tanto + dagger.
 	constexpr auto pair = "Animations\\DW1HM1HM_PowerAttack.hkx";
@@ -70,11 +70,13 @@ int main(int argc, char** argv)
 		const auto binding = path.generic_string();
 		const bool isLeft = action.starts_with("DLC BackhandBlade Left");
 		const bool paired = slot == "DW1HM1HM_PowerAttack.hkx" || slot == "1HMLeftHand_AttackForwardSprint.hkx";
-		const bool power = slot.starts_with("1HM_AttackPower") || slot.find("Heavy") != std::string::npos;
 		for (auto hands : { tantoRight, tantoLeft }) {
 			Frame mixed{ hands };
 			mixed.Consider(slot, "", 0.f);
-			assert(mixed.reverse == (!power && !paired && (isLeft ? hands.left : hands.right) == Tanto));
+			assert(!mixed.reverse);
+			// A previous backhand clip may still be fading out after a weapon swap.
+			mixed.Consider(slot, binding, 0.f);
+			assert(!mixed.reverse);
 		}
 		for (auto hands : { right, left, both }) {
 			Frame fallback{ hands };

@@ -67,7 +67,8 @@ def check():
             rules, clips = configs[path]
             paired = action.startswith(("Pair", "Dual"))
             left = action.startswith("Left")
-            hands = (item, item) if paired else (ordinary, item) if left else (item, EMPTY)
+            partner = SWORD if item == TANTO else ordinary
+            hands = (item, item) if paired else (partner, item) if left else (item, EMPTY)
             values = dict.fromkeys(STEPS.values(), 1)
             values["91B"] = int(action.endswith(" Charge"))
             if step := re.search(r"(Light|Left|Paired|Heavy)(\d+)", action):
@@ -83,14 +84,18 @@ def check():
     # Compare both hand orders to two ordinary daggers, including charged
     # steps, all five directions, sprint and both jump landing variants.
     root = OAR / "STB Elden Combat"
-    mixed = root / "Dagger Mixed Tanto Power"
-    special = set(configs[mixed][1])
-    assert len(special) == 4
-    for path in mixed.rglob("*.hkx"):
-        assert path.read_bytes() == (root / "Dagger" / path.relative_to(mixed)).read_bytes()
     powers = {clip for clip in configs[root / "Dagger"][1]
               if clip.startswith("1hm_attackpower") or "heavy" in clip}
-    assert len(powers) == 9 and special <= powers
+    special = {clip for clip in powers if "sprint" in clip or "heavy" in clip}
+    assert len(powers) == 9 and len(special) == 4
+    mixed = ((TANTO, DAGGER), (DAGGER, TANTO))
+    for path, (rules, clips) in configs.items():
+        if path.name.startswith("DLC BackhandBlade "):
+            for hands in mixed:
+                # The hand predicates alone must reject this loadout for every
+                # action, including the shield adjustment, regardless of step.
+                assert not all(matches(c, hands, {}) for c in rules if c["condition"] != "CompareValues"), path
+                checked += 1
     for step in (1, 2):
         for charge in (0, 1):
             values = {**dict.fromkeys(STEPS.values(), 1), "916": step, "91B": charge}
@@ -98,15 +103,27 @@ def check():
                 plain = wins(clip, (DAGGER, DAGGER), values)
                 assert plain.name == ("Dagger" if clip in special or (step == 1 and not charge)
                                       else f"Dagger Heavy{step}" + (" Charge" if charge else ""))
-                for hands in ((TANTO, DAGGER), (DAGGER, TANTO)):
-                    expected = mixed if hands[0] == TANTO and clip in special else plain
-                    assert wins(clip, hands, values) == expected, (hands, clip, values)
+                for hands in mixed:
+                    assert wins(clip, hands, values) == plain, (hands, clip, values)
                 for hands in ((TANTO, EMPTY), (TANTO, TANTO), (TANTO, SWORD), (TEST_BLADE, DAGGER)):
                     assert wins(clip, hands, values).name.startswith("DLC BackhandBlade "), (hands, clip)
                 checked += 7
-            for clip in ("1hm_attackright.hkx", "1hm_attackforwardsprint.hkx", "tsw/jumpattacklight.hkx"):
-                assert wins(clip, (TANTO, DAGGER), values).name.startswith("DLC BackhandBlade ")
-                checked += 1
+    # LMB is the dual-wield slot, left sprint slot or paired jump. The graph
+    # calls that jump "Light" even though it attacks with both daggers.
+    for step in range(1, int(INI["dagger"].getfloat("Paired")) + 1):
+        values = {**dict.fromkeys(STEPS.values(), 1), "917": step, "91B": 0}
+        for clip, action in (
+            ("dw1hm1hm_powerattack.hkx", f"Dagger Paired{step}"),
+            ("1hmlefthand_attackforwardsprint.hkx", "Dagger Paired1"),
+            ("tsw/jumpattacklight.hkx", "Dagger Pair Jump"),
+            ("tsw/stb_jumpattacklandlight.hkx", "Dagger Pair Jump"),
+            ("tsw/stb_jumpattacklandlightshort.hkx", "Dagger Pair Jump"),
+        ):
+            plain = wins(clip, (DAGGER, DAGGER), values)
+            assert plain.name == action, (clip, plain)
+            for hands in mixed:
+                assert wins(clip, hands, values) == plain, (hands, clip)
+            checked += 3
     print(f"Verified {checked} OAR clip selections including the original test blade.")
 
 

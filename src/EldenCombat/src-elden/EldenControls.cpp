@@ -44,7 +44,7 @@ namespace EldenControls
 			int   blockKey{ 0 };       // блок на клавише клавиатуры, 0 — не трогать
 			bool  blockFilter{ false };  // blockStart без клавиши блока игроку не отдаем (ставится вместе с хуком графа)
 			bool  jumpAttack{ false };   // удар в прыжке (патч поведения tswjump)
-			bool  pairAttacks{ false };  // пара одноручного: ПКМ — удар левой EC (у двух мечей — парный), без силовых по удержанию
+			bool  pairAttacks{ false };  // пара одноручного: ЛКМ — парная серия, ПКМ — силовая правой
 			bool  log{ true };
 		} g_settings;
 
@@ -578,7 +578,7 @@ namespace EldenControls
 			       OneHandMelee(a_player->GetEquippedObject(false)) && OneHandMelee(a_player->GetEquippedObject(true));
 		}
 
-		// два оружия одного типа, у которого есть парные удары (TSW_EC_Movesets.ini [Paired]): ПКМ — парная серия
+		// У пары с набором [Paired] парная серия на ЛКМ, в том числе со спринта.
 		bool PairedSame(RE::PlayerCharacter* a_player)
 		{
 			return EldenPair(a_player) && EldenCombo::PairedType(a_player) >= 0;

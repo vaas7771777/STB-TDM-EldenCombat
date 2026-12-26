@@ -18,14 +18,13 @@ namespace BackhandGrip
 		Hand right;
 		Hand left;
 
-		bool DaggerPower() const
+		bool MixedDaggers() const
 		{
 			return (right == Hand::Tanto && left == Hand::Dagger) ||
 				(right == Hand::Dagger && left == Hand::Tanto);
 		}
 
-		// In a mixed pair either hand may initiate a normal attack. Keep the
-		// blade forward between attacks instead of anticipating the next input.
+		// Hold a mixed pair forward between attacks.
 		bool AtRest() const
 		{
 			if (right == Hand::Other)
@@ -51,7 +50,7 @@ namespace BackhandGrip
 		// DW_ShieldAdjustment is active even in idle and never selects a grip.
 		void Consider(std::string_view slot, std::string_view binding, float elapsed)
 		{
-			if (elapsed >= newest)
+			if (hands.MixedDaggers() || elapsed >= newest)
 				return;
 			auto file = slot.empty() ? binding : slot;
 			file.remove_prefix(file.find_last_of("/\\") + 1);
@@ -61,9 +60,7 @@ namespace BackhandGrip
 			newest = elapsed;
 			// Prefer the actual OAR replacement. If the graph only exposes the
 			// vanilla file name, use the same hand conditions as the OAR sets.
-			if (hands.DaggerPower() && (Contains(file, "Power") || Contains(file, "Heavy"))) {
-				reverse = false;
-			} else if (Contains(binding, "OpenAnimationReplacer")) {
+			if (Contains(binding, "OpenAnimationReplacer")) {
 				reverse = Contains(binding, "DLC BackhandBlade ");
 			} else if (Contains(file, "DW1HM1HM_PowerAttack") || Contains(file, "1HMLeftHand_AttackForwardSprint")) {
 				reverse = Reversed(hands.right) && Reversed(hands.left);
