@@ -1,0 +1,385 @@
+<changes>
+  <state machine="1HM_Behavior" name="1HM_Ready_State">
+    <match event="attackStart" to="AttackState" blend="attackStartTransition" when="bWantCastLeft == 0" flags="UNINTERRUPTIBLE_WHILE_PLAYING" />
+    <match event="attackStartSprint" to="AttackState" blend="attackStartTransition" flags="DISABLE_CONDITION|TO_NESTED_STATE_ID_IS_VALID" nested="AttackForwardSprint" />
+    <match event="attackStartSprintLeftHand" to="AttackState" blend="attackStartTransition" flags="DISABLE_CONDITION|TO_NESTED_STATE_ID_IS_VALID" nested="LeftHandAttackLeftForwardSprint" />
+    <match event="attackPowerStart_Sprint" to="AttackState" blend="DefaultBlendTransition" flags="DISABLE_CONDITION|TO_NESTED_STATE_ID_IS_VALID" nested="AttackPowerForwardSprint" />
+    <match event="attackPowerStart_2HMSprint" to="AttackState" blend="attackStartTransition" flags="DISABLE_CONDITION|TO_NESTED_STATE_ID_IS_VALID" nested="AttackPower2HMForwardSprint" />
+    <match event="attackPowerStart_2HWSprint" to="AttackState" blend="attackStartTransition" flags="DISABLE_CONDITION|TO_NESTED_STATE_ID_IS_VALID" nested="AttackPower2HWForwardSprint" />
+    <add event="attackStart" to="AttackState" blend="attackStartTransition" when="(bWantCastLeft == 0) &amp;&amp; (STB_EldenPlayerEntry == 0)" flags="UNINTERRUPTIBLE_WHILE_PLAYING" />
+    <add event="attackStartSprint" to="AttackState" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" flags="TO_NESTED_STATE_ID_IS_VALID" nested="AttackForwardSprint" />
+    <add event="attackStartSprint" to="AttackState" blend="attackStartTransition" when="IsNPC != 0" flags="TO_NESTED_STATE_ID_IS_VALID" nested="AttackForwardSprint" />
+    <add event="attackStartSprintLeftHand" to="AttackState" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" flags="TO_NESTED_STATE_ID_IS_VALID" nested="LeftHandAttackLeftForwardSprint" />
+    <add event="attackStartSprintLeftHand" to="AttackState" blend="attackStartTransition" when="IsNPC != 0" flags="TO_NESTED_STATE_ID_IS_VALID" nested="LeftHandAttackLeftForwardSprint" />
+    <add event="attackPowerStart_Sprint" to="AttackState" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" flags="TO_NESTED_STATE_ID_IS_VALID" nested="AttackPowerForwardSprint" />
+    <add event="attackPowerStart_Sprint" to="AttackState" blend="DefaultBlendTransition" when="IsNPC != 0" flags="TO_NESTED_STATE_ID_IS_VALID" nested="AttackPowerForwardSprint" />
+    <add event="attackPowerStart_2HMSprint" to="AttackState" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" flags="TO_NESTED_STATE_ID_IS_VALID" nested="AttackPower2HMForwardSprint" />
+    <add event="attackPowerStart_2HMSprint" to="AttackState" blend="attackStartTransition" when="IsNPC != 0" flags="TO_NESTED_STATE_ID_IS_VALID" nested="AttackPower2HMForwardSprint" />
+    <add event="attackPowerStart_2HWSprint" to="AttackState" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" flags="TO_NESTED_STATE_ID_IS_VALID" nested="AttackPower2HWForwardSprint" />
+    <add event="attackPowerStart_2HWSprint" to="AttackState" blend="attackStartTransition" when="IsNPC != 0" flags="TO_NESTED_STATE_ID_IS_VALID" nested="AttackPower2HWForwardSprint" />
+    <add event="attackStart" to="AttackState" blend="attackStartTransition" when="(bWantCastLeft == 0) &amp;&amp; (STB_EldenPlayerEntry == 1)" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="AttackRight_State">
+    <match event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" />
+    <match event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" />
+    <match event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" />
+    <match event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" />
+    <match event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" />
+    <match event="AttackStartH2HRight" to="AttackRight_State" blend="attackH2HBlendTransition" triggerInterval="weaponSwing AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="DefaultBlendTransition" flags="DISABLE_CONDITION" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="AttackStartH2HRight" to="TSW_H2HAttackRightB" blend="attackH2HBlendTransition" triggerInterval="weaponSwing AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" />
+    <add event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="DefaultBlendTransition" when="IsNPC != 0" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="AttackLeft_State">
+    <match event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" flags="DISABLE_CONDITION" />
+    <match event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" flags="DISABLE_CONDITION" />
+    <match event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" flags="DISABLE_CONDITION" />
+    <match event="AttackStartH2HLeft" to="AttackLeft_State" blend="attackH2HBlendTransition" triggerInterval="weaponSwing AttackWinEndLeft" initiateInterval="AttackWinStartLeft AttackWinEndLeft" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="IsFirstPerson == 0" />
+    <match event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="IsFirstPerson == 0" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="IsNPC != 0" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="IsNPC != 0" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="IsNPC != 0" />
+    <add event="AttackStartH2HLeft" to="TSW_H2HAttackLeftB" blend="attackH2HBlendTransition" triggerInterval="weaponSwing AttackWinEndLeft" initiateInterval="AttackWinStartLeft AttackWinEndLeft" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="STB_EldenAttackFromDodgeBlend" when="(IsFirstPerson == 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="(IsFirstPerson == 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="STB_EldenAttackFromDodgeBlend" when="(IsFirstPerson == 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="(IsFirstPerson == 0) &amp;&amp; (IsNPC != 0)" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="AttackPowerFwd">
+    <match event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartForward" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="TSW_HeavyQuickInPlace" to="AttackPowerInPlace" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+    <add event="TSW_HeavyQuickBwd" to="AttackPowerBwd" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+    <add event="TSW_HeavyQuickLft" to="AttackPowerLft" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+    <add event="TSW_HeavyQuickRt" to="AttackPowerRt" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="AttackPowerBwd">
+    <match event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartBackward" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="TSW_HeavyQuickInPlace" to="AttackPowerInPlace" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+    <add event="TSW_HeavyQuickFwd" to="AttackPowerFwd" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+    <add event="TSW_HeavyQuickLft" to="AttackPowerLft" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+    <add event="TSW_HeavyQuickRt" to="AttackPowerRt" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="AttackPowerLft">
+    <match event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartLeft" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="TSW_HeavyQuickInPlace" to="AttackPowerInPlace" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+    <add event="TSW_HeavyQuickFwd" to="AttackPowerFwd" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+    <add event="TSW_HeavyQuickBwd" to="AttackPowerBwd" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+    <add event="TSW_HeavyQuickRt" to="AttackPowerRt" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="AttackPowerRt">
+    <match event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartRight" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="TSW_HeavyQuickInPlace" to="AttackPowerInPlace" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+    <add event="TSW_HeavyQuickFwd" to="AttackPowerFwd" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+    <add event="TSW_HeavyQuickBwd" to="AttackPowerBwd" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+    <add event="TSW_HeavyQuickLft" to="AttackPowerLft" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="AttackPowerInPlace">
+    <match event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartInPlace" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="TSW_HeavyQuickFwd" to="AttackPowerFwd" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+    <add event="TSW_HeavyQuickBwd" to="AttackPowerBwd" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+    <add event="TSW_HeavyQuickLft" to="AttackPowerLft" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+    <add event="TSW_HeavyQuickRt" to="AttackPowerRt" blend="attackComboTransition" flags="DISABLE_CONDITION" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="LeftHandAttack_State">
+    <match event="attackStartLeftHand" to="LeftHandAttack_State" blend="attackStartTransition" triggerInterval="weaponLeftSwing AttackWinEndLeft" initiateInterval="AttackWinStartLeft AttackWinEndLeft" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" />
+    <match event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" />
+    <match event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" />
+    <match event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" />
+    <match event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" />
+    <add event="attackStartLeftHand" to="TSW_LeftHandAttackB" blend="attackStartTransition" triggerInterval="weaponLeftSwing AttackWinEndLeft" initiateInterval="AttackWinStartLeft AttackWinEndLeft" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="DualWield_Attack">
+    <add event="attackStartDualWield" to="TSW_DualWieldAttackB" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackStart" to="AttackRight_State" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="AttackForwardSprint">
+    <match event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="FastTransitionEffect01" flags="DISABLE_CONDITION" />
+    <match event="attackPowerStart_2HMSprint" to="AttackPower2HMForwardSprint" blend="FastTransitionEffect01" flags="DISABLE_CONDITION" />
+    <match event="attackPowerStart_2HWSprint" to="AttackPower2HWForwardSprint" blend="FastTransitionEffect01" flags="DISABLE_CONDITION" />
+    <match event="attackStart" to="AttackRight_State" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" />
+    <add event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="FastTransitionEffect01" when="IsNPC != 0" />
+    <add event="attackPowerStart_2HMSprint" to="AttackPower2HMForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" />
+    <add event="attackPowerStart_2HMSprint" to="AttackPower2HMForwardSprint" blend="FastTransitionEffect01" when="IsNPC != 0" />
+    <add event="attackPowerStart_2HWSprint" to="AttackPower2HWForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" />
+    <add event="attackPowerStart_2HWSprint" to="AttackPower2HWForwardSprint" blend="FastTransitionEffect01" when="IsNPC != 0" />
+    <add event="attackStart" to="AttackRight_State" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStart" to="AttackRight_State" blend="attackComboTransition" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="attackComboTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="attackComboTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="attackComboTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="attackComboTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="attackComboTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartDualWield" to="DualWield_Attack" blend="STB_EldenAttackFromDodgeBlend" when="(IsNPC == 0) &amp;&amp; (iLeftHandType &gt;= 1) &amp;&amp; (iLeftHandType &lt;= 4) &amp;&amp; (iRightHandType &gt;= 1) &amp;&amp; (iRightHandType &lt;= 4)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="LeftHandAttackLeftForwardSprint">
+    <match event="attackPowerStart_SprintLeftHand" to="LeftHandAttackPowerLeftForwardSprint" blend="DefaultTransitionEffect" flags="DISABLE_CONDITION" />
+    <add event="attackPowerStart_SprintLeftHand" to="LeftHandAttackPowerLeftForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" />
+    <add event="attackPowerStart_SprintLeftHand" to="LeftHandAttackPowerLeftForwardSprint" blend="DefaultTransitionEffect" when="IsNPC != 0" />
+    <add event="attackStart" to="AttackRight_State" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStart" to="AttackRight_State" blend="attackComboTransition" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartLeftHand" to="LeftHandAttack_State" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartLeftHand" to="LeftHandAttack_State" blend="attackComboTransition" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackStartDualWield" to="DualWield_Attack" blend="STB_EldenAttackFromDodgeBlend" when="(IsNPC == 0) &amp;&amp; (iLeftHandType &gt;= 1) &amp;&amp; (iLeftHandType &lt;= 4) &amp;&amp; (iRightHandType &gt;= 1) &amp;&amp; (iRightHandType &lt;= 4)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="AttackPowerForwardSprint">
+    <match event="attackStart" to="AttackRight_State" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackStartLeftHand" to="LeftHandAttack_State" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackStartSprint" to="AttackForwardSprint" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="FastTransitionEffect01" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackPowerStart_2HMSprint" to="AttackPower2HMForwardSprint" blend="FastTransitionEffect01" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackPowerStart_2HWSprint" to="AttackPower2HWForwardSprint" blend="FastTransitionEffect01" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackStart" to="AttackRight_State" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStart" to="AttackRight_State" blend="attackComboTransition" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartLeftHand" to="LeftHandAttack_State" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartLeftHand" to="LeftHandAttack_State" blend="attackComboTransition" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartSprint" to="AttackForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartSprint" to="AttackForwardSprint" blend="attackComboTransition" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="FastTransitionEffect01" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_2HMSprint" to="AttackPower2HMForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_2HMSprint" to="AttackPower2HMForwardSprint" blend="FastTransitionEffect01" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_2HWSprint" to="AttackPower2HWForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_2HWSprint" to="AttackPower2HWForwardSprint" blend="FastTransitionEffect01" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartDualWield" to="DualWield_Attack" blend="STB_EldenAttackFromDodgeBlend" when="(IsNPC == 0) &amp;&amp; (iLeftHandType &gt;= 1) &amp;&amp; (iLeftHandType &lt;= 4) &amp;&amp; (iRightHandType &gt;= 1) &amp;&amp; (iRightHandType &lt;= 4)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="AttackPower2HMForwardSprint">
+    <match event="attackStart" to="AttackRight_State" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackStartLeftHand" to="LeftHandAttack_State" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackStartSprint" to="AttackForwardSprint" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="FastTransitionEffect01" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackPowerStart_2HMSprint" to="AttackPower2HMForwardSprint" blend="FastTransitionEffect01" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackPowerStart_2HWSprint" to="AttackPower2HWForwardSprint" blend="FastTransitionEffect01" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackStart" to="AttackRight_State" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStart" to="AttackRight_State" blend="attackComboTransition" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartLeftHand" to="LeftHandAttack_State" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartLeftHand" to="LeftHandAttack_State" blend="attackComboTransition" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartSprint" to="AttackForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartSprint" to="AttackForwardSprint" blend="attackComboTransition" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="FastTransitionEffect01" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_2HMSprint" to="AttackPower2HMForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_2HMSprint" to="AttackPower2HMForwardSprint" blend="FastTransitionEffect01" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_2HWSprint" to="AttackPower2HWForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_2HWSprint" to="AttackPower2HWForwardSprint" blend="FastTransitionEffect01" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartDualWield" to="DualWield_Attack" blend="STB_EldenAttackFromDodgeBlend" when="(IsNPC == 0) &amp;&amp; (iLeftHandType &gt;= 1) &amp;&amp; (iLeftHandType &lt;= 4) &amp;&amp; (iRightHandType &gt;= 1) &amp;&amp; (iRightHandType &lt;= 4)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="AttackPower2HWForwardSprint">
+    <match event="attackStart" to="AttackRight_State" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackStartLeftHand" to="LeftHandAttack_State" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackStartSprint" to="AttackForwardSprint" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="FastTransitionEffect01" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackPowerStart_2HMSprint" to="AttackPower2HMForwardSprint" blend="FastTransitionEffect01" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackPowerStart_2HWSprint" to="AttackPower2HWForwardSprint" blend="FastTransitionEffect01" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackStart" to="AttackRight_State" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStart" to="AttackRight_State" blend="attackComboTransition" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartLeftHand" to="LeftHandAttack_State" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartLeftHand" to="LeftHandAttack_State" blend="attackComboTransition" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartSprint" to="AttackForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartSprint" to="AttackForwardSprint" blend="attackComboTransition" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="FastTransitionEffect01" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_2HMSprint" to="AttackPower2HMForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_2HMSprint" to="AttackPower2HMForwardSprint" blend="FastTransitionEffect01" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_2HWSprint" to="AttackPower2HWForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_2HWSprint" to="AttackPower2HWForwardSprint" blend="FastTransitionEffect01" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartDualWield" to="DualWield_Attack" blend="STB_EldenAttackFromDodgeBlend" when="(IsNPC == 0) &amp;&amp; (iLeftHandType &gt;= 1) &amp;&amp; (iLeftHandType &lt;= 4) &amp;&amp; (iRightHandType &gt;= 1) &amp;&amp; (iRightHandType &lt;= 4)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="AttackForwardSprint_B">
+    <match event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="FastTransitionEffect01" flags="DISABLE_CONDITION" />
+    <match event="attackPowerStart_2HMSprint" to="AttackPower2HMForwardSprint" blend="FastTransitionEffect01" flags="DISABLE_CONDITION" />
+    <match event="attackPowerStart_2HWSprint" to="AttackPower2HWForwardSprint" blend="FastTransitionEffect01" flags="DISABLE_CONDITION" />
+    <match event="attackStart" to="AttackRight_State" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackStartLeftHand" to="LeftHandAttack_State" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackStartSprint" to="AttackForwardSprint" blend="STB_SprintComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <match event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <match event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="iRightHandType &gt; 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" />
+    <add event="attackPowerStart_Sprint" to="AttackPowerForwardSprint" blend="FastTransitionEffect01" when="IsNPC != 0" />
+    <add event="attackPowerStart_2HMSprint" to="AttackPower2HMForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" />
+    <add event="attackPowerStart_2HMSprint" to="AttackPower2HMForwardSprint" blend="FastTransitionEffect01" when="IsNPC != 0" />
+    <add event="attackPowerStart_2HWSprint" to="AttackPower2HWForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" />
+    <add event="attackPowerStart_2HWSprint" to="AttackPower2HWForwardSprint" blend="FastTransitionEffect01" when="IsNPC != 0" />
+    <add event="attackStart" to="AttackRight_State" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStart" to="AttackRight_State" blend="attackComboTransition" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartLeftHand" to="LeftHandAttack_State" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartLeftHand" to="LeftHandAttack_State" blend="attackComboTransition" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartSprint" to="AttackForwardSprint" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartSprint" to="AttackForwardSprint" blend="STB_SprintComboTransition" when="IsNPC != 0" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="attackStartDualWield" to="DualWield_Attack" blend="STB_EldenAttackFromDodgeBlend" when="(IsNPC == 0) &amp;&amp; (iLeftHandType &gt;= 1) &amp;&amp; (iLeftHandType &lt;= 4) &amp;&amp; (iRightHandType &gt;= 1) &amp;&amp; (iRightHandType &lt;= 4)" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+  </state>
+  <state machine="1HM_Behavior" name="DodgeState">
+    <match event="attackStart" to="AttackState" blend="DodgeEndTransition" duration="0.100000" when="bWantCastLeft == 0" initiateInterval="RollWinEnd RollStop" flags="USE_INITIATE_INTERVAL|UNINTERRUPTIBLE_WHILE_PLAYING" />
+    <add event="attackStart" to="AttackState" blend="DodgeEndTransition" duration="0.100000" when="(bWantCastLeft == 0) &amp;&amp; (STB_EldenPlayerEntry == 0)" initiateInterval="RollWinEnd RollStop" flags="USE_INITIATE_INTERVAL|UNINTERRUPTIBLE_WHILE_PLAYING" />
+    <add event="attackStart" to="AttackState" blend="DodgeEndTransition" duration="0.100000" when="(bWantCastLeft == 0) &amp;&amp; (STB_EldenPlayerEntry == 1)" initiateInterval="RollWinEnd RollStop" flags="USE_INITIATE_INTERVAL" />
+  </state>
+  <state machine="1HM_Behavior" name="Post_DodgeState">
+    <match event="attackStart" to="AttackState" blend="DodgeEndTransition" duration="0.100000" when="bWantCastLeft == 0" flags="UNINTERRUPTIBLE_WHILE_PLAYING" />
+    <add event="attackStart" to="AttackState" blend="DodgeEndTransition" duration="0.100000" when="(bWantCastLeft == 0) &amp;&amp; (STB_EldenPlayerEntry == 0)" flags="UNINTERRUPTIBLE_WHILE_PLAYING" />
+    <add event="attackStart" to="AttackState" blend="DodgeEndTransition" duration="0.100000" when="(bWantCastLeft == 0) &amp;&amp; (STB_EldenPlayerEntry == 1)" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="TSW_DualWieldAttackB">
+    <add event="attackPowerStartDualWield" to="DualWield_PowerAttackForward" blend="DefaultBlendTransition" flags="DISABLE_CONDITION" />
+    <add event="attackStartDualWield" to="DualWield_Attack" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackStart" to="AttackRight_State" blend="attackComboTransition" triggerInterval="HitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="TSW_H2HAttackRightB">
+    <add event="attackStart" to="AttackLeft_State" blend="attackComboTransition" triggerInterval="weaponSwing AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="STB_EldenAttackFromDodgeBlend" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="(iRightHandType &gt; 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="AttackStartH2HLeft" to="AttackLeft_State" blend="DefaultBlendTransition" when="(iLeftHandType == 0) &amp;&amp; (iRightHandType != 1) &amp;&amp; (iRightHandType != 2) &amp;&amp; (iRightHandType != 3) &amp;&amp; (iRightHandType != 4)" triggerInterval="preHitFrame AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="AttackStartH2HRight" to="AttackRight_State" blend="attackH2HBlendTransition" triggerInterval="weaponSwing AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackPowerStartForwardH2HRightHand" to="H2H_AttackRightPowerForwardRightHand" blend="AttackPowerFastPlayerTransition" when="(iRightHandType == 0) &amp;&amp; (bWantCastLeft == 0)" />
+    <add event="attackPowerStartH2HCombo" to="H2H_AttackRightPowerCombo" blend="AttackPowerFastPlayerTransition" when="(iRightHandType == 0) &amp;&amp; (iLeftHandType == 0)" />
+    <add event="attackStartLeftHand" to="LeftHandAttack_State" blend="attackComboTransition" triggerInterval="weaponSwing AttackWinEnd" initiateInterval="AttackWinStart AttackWinEnd" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="TSW_H2HAttackLeftB">
+    <add event="attackStart" to="AttackRight_State" blend="attackComboTransition" triggerInterval="weaponSwing AttackWinEndLeft" initiateInterval="AttackWinStartLeft AttackWinEndLeft" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" />
+    <add event="attackPowerStartInPlace" to="AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="IsNPC != 0" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" />
+    <add event="attackPowerStartBackward" to="AttackPowerBwd" blend="AttackPowerFastPlayerTransition" when="IsNPC != 0" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="STB_EldenAttackFromDodgeBlend" when="IsNPC == 0" />
+    <add event="attackPowerStartForward" to="AttackPowerFwd" blend="AttackPowerFastPlayerTransition" when="IsNPC != 0" />
+    <add event="AttackStartH2HRight" to="AttackRight_State" blend="DefaultBlendTransition" when="(iRightHandType == 0) &amp;&amp; (bWantCastLeft == 0)" triggerInterval="preHitFrame AttackWinEndLeft" initiateInterval="AttackWinStartLeft AttackWinEndLeft" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL" />
+    <add event="AttackStartH2HLeft" to="AttackLeft_State" blend="attackH2HBlendTransition" triggerInterval="weaponSwing AttackWinEndLeft" initiateInterval="AttackWinStartLeft AttackWinEndLeft" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackStartLeftHand" to="LeftHandAttack_State" blend="attackComboTransition" triggerInterval="weaponSwing AttackWinEndLeft" initiateInterval="AttackWinStartLeft AttackWinEndLeft" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackPowerStartForwardH2HLeftHand" to="H2H_AttackRightPowerForwardLeftHand" blend="AttackPowerFastPlayerTransition" when="(iLeftHandType == 0) &amp;&amp; (iRightHandType != 1) &amp;&amp; (iRightHandType != 2) &amp;&amp; (iRightHandType != 3) &amp;&amp; (iRightHandType != 4)" />
+    <add event="attackPowerStartH2HCombo" to="H2H_AttackRightPowerCombo" blend="AttackPowerFastPlayerTransition" when="(iRightHandType == 0) &amp;&amp; (iLeftHandType == 0)" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="STB_EldenAttackFromDodgeBlend" when="(IsFirstPerson == 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartLeft" to="AttackPowerLft" blend="AttackPowerFastPlayerTransition" when="(IsFirstPerson == 0) &amp;&amp; (IsNPC != 0)" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="STB_EldenAttackFromDodgeBlend" when="(IsFirstPerson == 0) &amp;&amp; (IsNPC == 0)" />
+    <add event="attackPowerStartRight" to="AttackPowerRt" blend="AttackPowerFastPlayerTransition" when="(IsFirstPerson == 0) &amp;&amp; (IsNPC != 0)" />
+  </state>
+  <state machine="1HM_AttackBehavior" name="TSW_LeftHandAttackB">
+    <add event="attackStart" to="AttackRight_State" blend="attackComboTransition" triggerInterval="weaponLeftSwing AttackWinEndLeft" initiateInterval="AttackWinStartLeft AttackWinEndLeft" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackPowerStartInPlaceLeftHand" to="LeftHand_AttackPowerInPlace" blend="AttackPowerFastPlayerTransition" when="(iLeftHandType != 5) &amp;&amp; (iLeftHandType != 10) &amp;&amp; (iLeftHandType != 6) &amp;&amp; (iLeftHandType != 7) &amp;&amp; (iLeftHandType != 9) &amp;&amp; (iLeftHandType != 8) &amp;&amp; (iLeftHandType != 0)" />
+    <add event="attackPowerStartForwardLeftHand" to="LeftHand_AttackPowerForward" blend="AttackPowerFastPlayerTransition" when="(iLeftHandType != 5) &amp;&amp; (iLeftHandType != 10) &amp;&amp; (iLeftHandType != 6) &amp;&amp; (iLeftHandType != 7) &amp;&amp; (iLeftHandType != 9) &amp;&amp; (iLeftHandType != 8) &amp;&amp; (iLeftHandType != 0)" />
+    <add event="attackStartLeftHand" to="LeftHandAttack_State" blend="attackStartTransition" triggerInterval="weaponLeftSwing AttackWinEndLeft" initiateInterval="AttackWinStartLeft AttackWinEndLeft" flags="USE_TRIGGER_INTERVAL|USE_INITIATE_INTERVAL|DISABLE_CONDITION" />
+    <add event="attackPowerStartRightLeftHand" to="LeftHand_AttackPowerRight" blend="AttackPowerFastPlayerTransition" when="(iLeftHandType != 5) &amp;&amp; (iLeftHandType != 10) &amp;&amp; (iLeftHandType != 6) &amp;&amp; (iLeftHandType != 7) &amp;&amp; (iLeftHandType != 9) &amp;&amp; (iLeftHandType != 8) &amp;&amp; (iLeftHandType != 0)" />
+    <add event="attackPowerStartLeftLeftHand" to="LeftHand_AttackPowerLeft" blend="AttackPowerFastPlayerTransition" when="(iLeftHandType != 5) &amp;&amp; (iLeftHandType != 10) &amp;&amp; (iLeftHandType != 6) &amp;&amp; (iLeftHandType != 7) &amp;&amp; (iLeftHandType != 9) &amp;&amp; (iLeftHandType != 8) &amp;&amp; (iLeftHandType != 0)" />
+    <add event="attackPowerStartBackLeftHand" to="LeftHand_AttackPowerBack" blend="AttackPowerFastPlayerTransition" when="(iLeftHandType != 5) &amp;&amp; (iLeftHandType != 10) &amp;&amp; (iLeftHandType != 6) &amp;&amp; (iLeftHandType != 7) &amp;&amp; (iLeftHandType != 9) &amp;&amp; (iLeftHandType != 8) &amp;&amp; (iLeftHandType != 0)" />
+  </state>
+</changes>

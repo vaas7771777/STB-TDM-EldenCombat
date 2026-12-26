@@ -1,6 +1,7 @@
 **/build/
 **/build-*/
 **/out/
+src/Pandora/obj/
 .vs/
 .vscode/
 *.pdb

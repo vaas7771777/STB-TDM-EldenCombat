@@ -1,15 +1,22 @@
 # TDM Modified и Elden Combat
 
-Два мода для Skyrim SE 1.5.97 и сборки STB 3.2.12. Снимок от 25 декабря 2026 года. Готовые файлы взяты из профиля MO2 после объединения исправлений.
+Два мода для Skyrim SE 1.5.97 и сборки STB 3.2.12. Для ручной генерации графов есть отдельный патч Pandora.
 
 | Мод | Готовая папка для MO2 | Исходники DLL |
 | --- | --- | --- |
 | TDM Modified | [mods/TDM Modified](mods/TDM%20Modified) | [src/TDM](src/TDM) |
 | Elden Combat | [mods/Elden Combat](mods/Elden%20Combat) | [src/EldenCombat](src/EldenCombat) |
+| Elden Combat - Pandora (по желанию) | [mods/Elden Combat - Pandora](mods/Elden%20Combat%20-%20Pandora) | [src/Pandora](src/Pandora) |
 
-## Установка в STB
+## Ручная генерация в Pandora
 
-1. Закрой игру и MO2. Скопируй нужные папки из `mods` в каталог модов MO2. У каждой папки должен быть собственный каталог `SKSE` непосредственно внутри неё.
+Для [Pandora 5.0.0-beta](https://github.com/Monitor221hz/Pandora-Behaviour-Engine-Plus/releases/tag/v5.0.0-beta) оставь основной **Elden Combat** и включи **Elden Combat - Pandora**. В Pandora отметь **STB Elden Combat** вместе с **STB Anim** и остальными патчами сборки. Отключи старый Nemesis Output. Генерируй в отдельный чистый **Pandora Output**, который должен выигрывать конфликты с **Elden Combat**. В профиле без Elden Combat нужен собственный результат генерации без патча EC.
+
+[Инструкция по установке, проверке и откату](src/Pandora/README.md) описывает и два исправления исходных патчей старой STB 3.2.12. Перед переносом на новую сборку проверь её собственные файлы.
+
+## Установка в STB 3.2.12 с готовым Nemesis Output
+
+1. Закрой игру и MO2. Скопируй папки основных модов из `mods` в каталог модов MO2. У каждой папки должен быть собственный каталог `SKSE` непосредственно внутри неё. Для этого варианта оставь **Elden Combat - Pandora** выключенным.
 2. Оставь включённым базовый **True Directional Movement**. Для модифицированного движения включи **TDM Modified** с приоритетом выше базового TDM и настроек STB. В комплекте лежат переводы, MCM и профиль поворотов Khazan.
 3. Для боя Elden включи **Elden Combat** с приоритетом выше Nemesis Output. В нём уже есть DLC, графы от первого и третьего лица, оружейные анимации и скрипты. Выключи старые отдельные патчи и **Better PowerAttack Control**. Проверь активность `STB_EldenCombat.esp`, `STB_EldenDLC.esp` и `Maxsu_PowerAttackControl.esp`. Последний входит в комплект и нужен как мастер.
 4. Для возврата к штатному бою отключи весь **Elden Combat** и верни **Better PowerAttack Control**. TDM Modified можно оставить.
@@ -73,7 +80,7 @@ cl.exe /nologo /std:c++20 /EHsc /W4 /WX /utf-8 /Fe:build/AttackDamageTests.exe /
 ./build/AttackDamageTests.exe
 ```
 
-## Сборка DLL
+## Сборка DLL для SKSE
 
 Нужны Git, Visual Studio 2026 с инструментами C++ и Windows SDK, CMake и vcpkg. Укажи каталог vcpkg в `VCPKG_ROOT`. Для установки готовых модов компиляция не требуется.
 

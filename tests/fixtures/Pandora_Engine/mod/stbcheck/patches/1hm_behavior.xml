@@ -1,0 +1,9 @@
+<patch>
+ <Append path="#0085/eventNames"><hkcstring>STB_TestInsertedEvent</hkcstring></Append>
+ <Append path="#0087/eventInfos"><hkobject><hkparam name="flags">0</hkparam></hkobject></Append>
+ <Append path="#0085/variableNames"><hkcstring>STB_TestInsertedVariable</hkcstring></Append>
+ <Append path="#0086/wordVariableValues"><hkobject><hkparam name="value">1</hkparam></hkobject></Append>
+ <Append path="#0087/variableInfos"><hkobject>
+ <hkparam name="role"><hkobject><hkparam name="role">ROLE_DEFAULT</hkparam><hkparam name="flags">0</hkparam></hkobject></hkparam>
+ <hkparam name="type">VARIABLE_TYPE_BOOL</hkparam></hkobject></Append>
+</patch>
