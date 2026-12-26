@@ -49,7 +49,19 @@ namespace EldenCombo
 	};
 	const PowerDamage& PowerDamageTargets();
 	float ChargeFraction(RE::Actor* a_attacker);
-	float AttackDamageMult(const RE::HitData& a_hit);
+	struct DamageStep
+	{
+		const RE::BGSAttackData* attack{};
+		const std::string* moveset{};
+		float scale{ 1.0f };
+		float holdWindow{};
+		int step{};
+		Kind kind{};
+		bool finisher{};
+		bool sprint{};
+		std::uint64_t sequence{};
+	};
+	DamageStep CurrentDamageStep(RE::PlayerCharacter* a_player, const RE::BGSAttackData* a_attack);
 	bool TraceEnabled();
 	void InstallDamageMenu();
 	void TrackAcceptedAttack(RE::PlayerCharacter* a_player);

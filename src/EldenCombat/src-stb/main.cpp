@@ -12,6 +12,7 @@
 #include "EldenCompatibilityV1.h"
 #include "EldenControls.h"
 #include "GitVersion.h"
+#include "WeaponMagic.h"
 
 // CommonLib declares this destructor for engine objects. The port owns its attack-data copy.
 RE::BGSAttackData::~BGSAttackData() = default;
@@ -128,15 +129,30 @@ namespace
 				const auto attacker = a_hit->aggressor.get();
 				if (attacker && attacker->IsPlayerRef()) {
 					const float incoming = a_hit->totalDamage;
-					if (a_hit->flags.any(RE::HitData::Flag::kPowerAttack)) {
-						const auto event = a_hit->attackData->event.c_str();
-						a_hit->totalDamage *= event ? DamageMultiplier(*a_hit, attacker.get(), event) :
-							EldenCombo::ChargeDamageMult(attacker.get());
-					}
-					const float combo = EldenCombo::AttackDamageMult(*a_hit);
-					if (combo != 1.0f) {
-						REX::INFO("урон серии STB: ×{:.2f}, {:.2f} -> {:.2f}", combo, a_hit->totalDamage, a_hit->totalDamage * combo);
-					a_hit->totalDamage *= combo;
+					const auto player = RE::PlayerCharacter::GetSingleton();
+					const auto strike = a_hit->weapon && a_hit->weapon->IsMelee() && !a_hit->weapon->IsHandToHandMelee() &&
+						!a_hit->flags.any(RE::HitData::Flag::kPredictDamage) ?
+						StrikeTiming::Resolve(player, a_hit->attackData.get()) : std::nullopt;
+					if (strike) {
+						float applied = 1.f;
+						// STB DualPowerDamage already cancels both ATKD and the race perk
+						// for a power attack with two weapons, including a one-hand heavy.
+						if (a_hit->flags.any(RE::HitData::Flag::kPowerAttack) && !HasTwoMeleeWeapons(player)) {
+							const auto text = a_hit->attackData->event.c_str();
+							const std::string_view event = text ? text : "";
+							const float record = IsSprintAttack(event) && !event.ends_with("_TSWElden") ?
+								2.3f : a_hit->attackData->data.damageMult;
+							applied = record * STBPerkMultiplier(player);
+						}
+						a_hit->totalDamage *= strike->Scale(applied);
+					} else {
+						if (a_hit->flags.any(RE::HitData::Flag::kPowerAttack)) {
+							const auto event = a_hit->attackData->event.c_str();
+							a_hit->totalDamage *= event ? DamageMultiplier(*a_hit, attacker.get(), event) :
+								EldenCombo::ChargeDamageMult(attacker.get());
+						}
+						if (!a_hit->weapon || a_hit->weapon->IsMelee())
+							a_hit->totalDamage *= EldenCombo::CurrentDamageStep(player, a_hit->attackData.get()).scale;
 					}
 					if (EldenCombo::TraceEnabled() && a_hit->flags.any(RE::HitData::Flag::kMeleeAttack) &&
 					    !a_hit->flags.any(RE::HitData::Flag::kPredictDamage)) {
@@ -621,6 +637,8 @@ namespace
 			constexpr float stbTwoHandedBase = 1.17f;
 			const float clipReference = twoHanded ? (sprint ? 1.0f : reference[type] * 1.5f) / stbTwoHandedBase : reference[type];
 			const float baseAdjusted = speed * clipReference / record;
+			if (Left && type >= 1 && type <= 4)
+				StrikeTiming::soloRate.store(baseAdjusted);
 			// Бонусы скорости продолжают помогать паре до потолка темпа клипа.
 			const float adjusted = paired ? std::min(baseAdjusted * 0.72f, reference[type] * 0.82f) : baseAdjusted;
 			static thread_local RE::FormID lastWeapon = 0;
@@ -676,6 +694,8 @@ namespace
 			if (g_compatibilityReady.load(std::memory_order_acquire)) {
 				EldenControls::ClearTransient();
 				EldenCombo::ClearTransient();
+				StrikeTiming::soloRate.store(0.f);
+				WeaponMagic::ClearWaves();
 			}
 			return;
 		}
@@ -701,7 +721,9 @@ namespace
 			REX::ERROR("STB Elden Combat: не найден вызов ReduceDamage");
 			return;
 		}
-		ReduceDamage::normalizationPerk = RE::TESForm::LookupByEditorID<RE::BGSPerk>("aaMZp_rect_PowerAttackDamage");
+		ReduceDamage::normalizationPerk = forms->LookupForm<RE::BGSPerk>(0x00FAFD, "STB.esp");
+		if (!WeaponMagic::Install(forms))
+			REX::ERROR("EC magic disabled: check STB.esp forms, power perks and SE 1.5.97 hooks");
 		ReduceDamage::next = REL::GetTrampoline().write_call<5>(site, ReduceDamage::Run);
 		EldenCombo::Install();
 		EldenControls::Install();

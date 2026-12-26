@@ -107,13 +107,8 @@ namespace EldenCombo
 			std::atomic<float> step[kKinds][kMaxSteps + 1]{};
 		};
 		std::map<std::string, DamageSteps> g_damageSteps;
-		struct ActiveDamage
-		{
-			const RE::BGSAttackData* attack;
-			float scale;
-			bool bothHands;
-		};
-		std::atomic<ActiveDamage> g_attackDamage{ ActiveDamage{ nullptr, 1.0f, false } };
+		std::atomic<DamageStep> g_attackDamage{};
+		std::atomic_uint64_t g_sequence{};
 		std::atomic<const std::string*> g_equippedSets[kKinds]{};
 		const RE::TESForm* g_equippedRight = nullptr;
 		const RE::TESForm* g_equippedLeft = nullptr;
@@ -472,11 +467,6 @@ namespace EldenCombo
 		const RE::TESForm* g_lastLeft = nullptr;
 		bool g_trackedInput = false;
 
-		void SetActiveDamage(const RE::BGSAttackData* a_attack, float a_scale = 1.0f, bool a_bothHands = false)
-		{
-			g_attackDamage.store({ a_attack, a_scale, a_bothHands });
-		}
-
 		void UpdateEquippedSets(RE::PlayerCharacter* a_player)
 		{
 			const auto right = a_player->GetEquippedObject(false);
@@ -611,7 +601,8 @@ namespace EldenCombo
 #ifdef TSW_STB_PORT
 			g_lastRight = a_player->GetEquippedObject(false);
 			g_lastLeft = a_player->GetEquippedObject(true);
-			SetActiveDamage(nullptr);
+			++g_sequence;
+			g_attackDamage.store({});
 #endif
 			if (EldenControls::JumpAttacking()) {
 				g_last = { kind, 0, false, {} };  // удар в прыжке — не шаг серии
@@ -623,11 +614,14 @@ namespace EldenCombo
 			const bool counted = !bash && !sprint && !spin;
 			g_last = { kind, counted ? Step(g_steps[Index(kind)]) : 0, sprint && !bash, ClassOf(a_player, kind) };
 #ifdef TSW_STB_PORT
-			if (counted && g_last.step > 0 && g_last.step <= kMaxSteps) {
-				const auto it = g_damageSteps.find(g_last.moveset);
-				if (it != g_damageSteps.end()) {
-					const bool bothHands = kind == Kind::kPaired || (kind == Kind::kLeft && Fists(a_player));
-					SetActiveDamage(data, it->second.step[Index(kind)][g_last.step].load(), bothHands);
+			const auto it = g_damageSteps.find(g_last.moveset);
+			if (data && !bash && !spin && it != g_damageSteps.end()) {
+				const auto& set = g_sets.at(it->first);
+				const auto i = g_last.step;
+				if (sprint || (i > 0 && i <= set.steps[Index(kind)])) {
+					const auto scale = sprint ? 1.0f : it->second.step[Index(kind)][i].load();
+					const auto hold = kind == Kind::kHeavy && !sprint ? set.chargeTo[i] - set.chargeFrom[i] : 0.0f;
+					g_attackDamage.store({ data, &it->first, scale, hold, i, kind, i == set.steps[Index(kind)], sprint, g_sequence.load() });
 				}
 			}
 #endif
@@ -1205,7 +1199,7 @@ namespace EldenCombo
 #ifdef TSW_STB_PORT
 			UpdateEquippedSets(a_player);
 			if (state == State::kNone) {
-				SetActiveDamage(nullptr);
+				g_attackDamage.store({});
 			}
 #endif
 			if (g_traceOn) {
@@ -1550,19 +1544,26 @@ namespace EldenCombo
 #ifdef TSW_STB_PORT
 	bool TraceEnabled() { return g_traceOn; }
 
-	float AttackDamageMult(const RE::HitData& a_hit)
+	DamageStep CurrentDamageStep(RE::PlayerCharacter* a_player, const RE::BGSAttackData* a_attack)
 	{
+		if (!a_player || !a_attack || !g_settings.combo || a_attack->data.flags.any(RE::AttackData::AttackFlag::kBashAttack))
+			return {};
 		const auto damage = g_attackDamage.load();
-		if (!damage.attack || (a_hit.weapon && !a_hit.weapon->IsMelee())) {
-			return 1.0f;
+		const std::string_view event = a_attack->event.c_str() ? a_attack->event.c_str() : "";
+		const bool sprint = event.find("Sprint") != std::string_view::npos;
+		// Прыжок и спринт не продвигают серию. У спринта EC заменяет текущую ATKD своей копией.
+		if (sprint || EldenControls::JumpAttacking()) {
+			const auto kind = KindOf(a_player, event, a_attack->data.flags.any(RE::AttackData::AttackFlag::kPowerAttack), sprint);
+			const auto found = g_damageSteps.find(ClassOf(a_player, kind));
+			if (found != g_damageSteps.end())
+				return { a_attack, &found->first, 1.0f, 0.0f, 0, kind, false, sprint, g_sequence.load() };
+			return {};
 		}
-		if (damage.attack == a_hit.attackData.get()) {
-			return damage.scale;
-		}
-		// Precision для попадания противоположной рукой подставляет другую ATKD расы,
-		// но текущая атака игрока и выбранный шаг серии остаются прежними.
-		const auto player = RE::PlayerCharacter::GetSingleton();
-		return damage.bothHands && player && AttackData(player) == damage.attack ? damage.scale : 1.0f;
+		// Precision может передать другую ATKD для левого клинка, включая силовые двумя руками.
+		if (damage.attack == a_attack || (damage.attack && damage.attack == AttackData(a_player) &&
+			(damage.kind == Kind::kPaired || PairedType(a_player) >= 0 || Fists(a_player))))
+			return damage;
+		return {};
 	}
 
 	void EndHeavyPress()
@@ -1611,7 +1612,8 @@ namespace EldenCombo
 		g_last = {};
 		g_lastRight = nullptr;
 		g_lastLeft = nullptr;
-		SetActiveDamage(nullptr);
+		++g_sequence;
+		g_attackDamage.store({});
 		g_prepared = {};
 		g_move.armed = false;
 		g_charge.full = false;
@@ -1755,6 +1757,8 @@ namespace EldenCombo
 				}
 				g_damageMenu.endCombo();
 			}
+			if (g_damageMenu.text)
+				g_damageMenu.text("Множитель шага. Для нескольких попаданий учитываются их число и темп атаки.", nullptr);
 			for (int i = 1; i <= set.steps[kind]; ++i) {
 				auto& setting = damage.step[kind][i];
 				float value = setting.load();

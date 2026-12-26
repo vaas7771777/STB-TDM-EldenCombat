@@ -1,0 +1,126 @@
+// Standalone C++20. No Skyrim process, CommonLib or SKSE required.
+#include "../src/EldenCombat/src-stb/AttackDamage.h"
+
+#include <cstdlib>
+#include <initializer_list>
+#include <iostream>
+#include <limits>
+
+using namespace AttackDamage;
+
+namespace
+{
+	int checks{};
+
+	void Check(bool condition, std::string_view test)
+	{
+		++checks;
+		if (!condition) {
+			std::cerr << "Failed: " << test << '\n';
+			std::exit(1);
+		}
+	}
+
+	void Near(float actual, float expected, std::string_view test)
+	{
+		Check(std::abs(actual - expected) < .0001f, test);
+	}
+
+	void Pair(std::string_view name, std::initializer_list<Cycle> solo, std::initializer_list<Cycle> paired)
+	{
+		const auto w = Find(name);
+		Check(w != nullptr, name);
+		const auto dps = [w](std::initializer_list<Cycle> clips, bool dw, float speed) {
+			float total = 0.f, time = 0.f;
+			std::size_t step = 0;
+			for (auto clip : clips) {
+				const float scale = 1.f + static_cast<float>(step++) * .05f;
+				clip.Light(*w, step == clips.size(), dw, speed);
+				total += Strike{ scale, 1.f, clip }.Scale() * static_cast<float>(clip.hits);
+				time += clip.window / speed;
+			}
+			return total / time;
+		};
+		for (float rate : { .72f, .82f, 1.f })
+			Near(dps(paired, true, rate), dps(solo, false, 1.f), name);
+	}
+
+	void ChargeSweep(std::string_view set, int step, bool dual, float hold, unsigned quickHits, float quick,
+		unsigned fullHits, float full)
+	{
+		const auto w = Find(set);
+		Check(w != nullptr, set);
+		float previous = 0.f;
+		for (int percent = 0; percent <= 100; ++percent) {
+			const auto f = static_cast<float>(percent) / 100.f;
+			const bool charged = percent == 100;
+			Cycle cycle{ charged ? fullHits : quickHits, charged ? full : quick };
+			cycle.Heavy(*w, step, dual, f, hold);
+			const Strike strike{ 1.f, Power(1.3f, 2.5f, f), cycle };
+			const float total = static_cast<float>(cycle.hits) * strike.Scale();
+			Check(std::isfinite(total) && total > previous, set);
+			if (percent == 0)
+				Near(total, 1.3f * (quickHits == 1 ? 1.f : quick / w->quick[step - 1]), "tap endpoint");
+			if (charged)
+				Near(total, 2.5f * (fullHits == 1 ? 1.f : (full - hold) / w->charged[step - 1]), "full endpoint");
+			previous = total;
+		}
+	}
+}
+
+int main()
+{
+	Near(Cycle{ 1, .50f, .40f }.Share(), 1.f, "ordinary single unchanged");
+	Near(Cycle{ 2, .50f, .40f }.Share(), .625f, "two contacts in 0.5 s vs one in 0.4 s");
+	Near(Cycle{ 2, .40f, .40f, .8f }.Share(), .625f, "same duration at a slower playback rate");
+	Near(Cycle{ 3, .50f, 0.f }.Share(), 1.f / 3.f, "missing reference");
+	Near(Cycle{ 4, std::numeric_limits<float>::quiet_NaN(), .40f }.Share(), .25f, "invalid marker");
+	Near(Power(1.3f, 2.5f, -.2f), 1.3f, "tap");
+	Near(Power(1.3f, 2.5f, .5f), 1.9f, "half charge");
+	Near(Power(1.3f, 2.5f, 1.2f), 2.5f, "full charge");
+	Near(Power(1.1f, 3.1f, .25f), 1.6f, "user-defined power settings");
+	Near(Strike{ 0.f, 2.5f, {} }.Scale(), 0.f, "disabled step");
+	for (const auto& w : references) {
+		Check(Find(w.name) == &w && w.light > 0.f && w.finish > 0.f, w.name);
+		for (int i = 0; i < 2; ++i)
+			Check(w.quick[i] > 0.f && w.charged[i] > 0.f && w.sprint[i] > 0.f &&
+				w.jump[i] > 0.f && w.landing[i] > 0.f, w.name);
+	}
+	Check(!Find("fist") && !Find("unknown"), "do not retune other movesets");
+	for (const float step : { 1.f, 1.05f, 1.10f, 1.15f, 1.2f, .85f }) {
+		for (const float power : { 1.f, 1.3f, 1.5f, 1.9f, 2.5f }) {
+			for (unsigned hits = 2; hits <= 4; ++hits) {
+				for (unsigned swings = 1; swings <= hits; ++swings) {
+					const Strike strike{ step, power, { hits, .5f, .4f, 1.f, swings } };
+					// Dual/ordinary, bound weapon, enchantment/blessing and physical perk.
+					for (const float base : { 1.f, 1.3f, 1.5f, 2.3f * .65f }) {
+						const float dealt = strike.Scale(base) * base;
+						const float total = step * power * 1.25f;
+						Near(dealt * static_cast<float>(hits) / .5f, step * power / .4f, "equal DPS");
+						Near(dealt * static_cast<float>(hits - 1), total - dealt, "one miss");
+						Near(strike.WaveScale(base) * base * static_cast<float>(swings), total, "wave budget");
+					}
+				}
+			}
+		}
+	}
+	Pair("sword", { { 1, .56667f }, { 1, .6f }, { 1, .63333f }, { 1, .53333f }, { 1, 1.46667f } },
+		{ { 2, .93333f }, { 2, .93333f }, { 2, 1.12f }, { 2, 2.1f } });
+	Pair("erdlc_backhandblade", { { 1, .53533f }, { 1, .602f }, { 1, .602f }, { 1, .56867f }, { 1, .56867f }, { 1, 1.23333f } },
+		{ { 2, .73533f }, { 2, .702f }, { 2, .802f }, { 1, .702f }, { 2, .902f }, { 2, 1.16667f } });
+	Pair("erdlc_lightgreatsword1h", { { 1, .7f }, { 1, .76667f }, { 1, .63333f }, { 1, .7f }, { 2, 1.56667f } },
+		{ { 2, 1.f }, { 2, .76667f }, { 3, .93333f }, { 4, 1.56667f } });
+	// Quick and full clips may have different contact counts and recovery windows.
+	ChargeSweep("erdlc_lightgreatsword", 1, false, .6375f, 2, 1.0125f, 2, 1.8375f);
+	ChargeSweep("erdlc_lightgreatsword", 2, false, .6f, 2, 1.4625f, 2, 2.4375f);
+	ChargeSweep("erdlc_lightgreatsword1h", 1, false, .733334f, 2, .83533f, 2, 1.63333f);
+	ChargeSweep("erdlc_lightgreatsword1h", 2, false, .7f, 2, 1.13333f, 2, 2.23333f);
+	ChargeSweep("erdlc_backhandblade", 1, true, .266666f, 2, .73333f, 2, 1.56458f);
+	ChargeSweep("erdlc_backhandblade", 2, true, .433333f, 2, .8f, 3, 2.1375f);
+	ChargeSweep("erdlc_backhandblade", 2, false, .433333f, 1, .96667f, 2, 2.1f);
+	ChargeSweep("erdlc_backhandblade2h", 1, false, .6375f, 2, .825f, 1, 1.95f);
+	ChargeSweep("erdlc_backhandblade2h", 2, false, .525f, 2, .9f, 3, 2.325f);
+	ChargeSweep("curvedsword", 1, false, .633f, 1, .63333f, 2, 2.2f);
+	ChargeSweep("curvedsword", 2, false, .5f, 1, 1.06667f, 2, 2.46667f);
+	std::cout << checks << " damage checks passed\n";
+}
