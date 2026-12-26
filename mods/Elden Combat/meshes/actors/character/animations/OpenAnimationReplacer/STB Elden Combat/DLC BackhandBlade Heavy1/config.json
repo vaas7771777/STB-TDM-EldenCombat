@@ -1,6 +1,6 @@
 {
   "name": "Elden Ring DLC BackhandBlade Heavy1",
-  "priority": 93700865,
+  "priority": 93900865,
   "conditions": [
     {
       "condition": "IsActorBase",
@@ -22,12 +22,26 @@
       "Left hand": false
     },
     {
-      "condition": "IsEquippedType",
+      "condition": "OR",
       "requiredVersion": "1.0.0.0",
-      "Type": {
-        "value": 1.0
-      },
-      "Left hand": false
+      "Conditions": [
+        {
+          "condition": "IsEquippedType",
+          "requiredVersion": "1.0.0.0",
+          "Type": {
+            "value": 1.0
+          },
+          "Left hand": false
+        },
+        {
+          "condition": "IsEquippedType",
+          "requiredVersion": "1.0.0.0",
+          "Type": {
+            "value": 2.0
+          },
+          "Left hand": false
+        }
+      ]
     }
   ],
   "triggersFromAnnotationsOnly": true,

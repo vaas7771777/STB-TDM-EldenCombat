@@ -25,6 +25,17 @@
 
 Со штатным TDM Elden Combat поддерживает режим **Vanilla Style** с оружием в руках. При смене режима перезапусти игру. В режиме Directional со штатным TDM обработчики EC отключаются, но анимации остаются активными. Для Directional используй TDM Modified.
 
+## Длинные мечи и танто
+
+При загрузке Elden Combat добавляет выбранным предметам STB ключевые слова анимаций из `STB_EldenDLC.esp`. Список локальных FormID находится в [STBWeaponSets.h](src/EldenCombat/src-elden/STBWeaponSets.h). Изменения действуют в памяти игры. Тип оружия, перки, урон предмета и модели в инвентаре сохраняются.
+
+| Оружие игрока | Набор | Обычные / левой / парные / силовые |
+|---|---|---|
+| 10 длинных мечей, включая меч генерала Туллия и сталгримовый | `erdlc_lightgreatsword1h` | 5 / 5 / 4 / 2 |
+| Железный, стальной, серебряный танто, танто Серебряной руки и «Жало осы» | `erdlc_backhandblade` | 6 / 6 / 6 / 2 |
+
+Для парной серии нужны два клинка одного набора. У танто обратный хват в третьем лице действует в обеих руках, в ножнах клинок возвращается в исходное положение. Двуручный вариант `erdlc_lightgreatsword` остаётся у тестового оружия DLC. В журнале `EC movesets` при полной загрузке STB ожидаются 10/10 и 5/5.
+
 ## Урон серий Elden Combat
 
 В меню **STB Elden Combat → Урон серий** задаётся множитель шага. По умолчанию он растёт на 0,05 за каждое следующее нажатие, начиная с ×1,00. Личные значения хранятся в `SKSE/Plugins/STB_EldenComboDamage.ini`. Старые ручные скидки за двойной удар будут складываться с новой поправкой.
@@ -45,6 +56,7 @@
 
 ```powershell
 python -X utf8 tools/attack_windows.py
+python -X utf8 tests/WeaponMovesets.py
 cl.exe /nologo /std:c++20 /EHsc /W4 /WX /utf-8 /Fe:build/AttackDamageTests.exe /Fo:build/AttackDamageTests.obj tests/AttackDamageTests.cpp
 ./build/AttackDamageTests.exe
 ```

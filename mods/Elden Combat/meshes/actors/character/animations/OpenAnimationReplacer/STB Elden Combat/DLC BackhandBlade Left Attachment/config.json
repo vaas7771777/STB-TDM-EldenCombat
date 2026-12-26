@@ -1,6 +1,6 @@
 {
   "name": "Elden Ring DLC BackhandBlade Left Attachment",
-  "priority": 93700939,
+  "priority": 93900939,
   "conditions": [
     {
       "condition": "IsActorBase",
@@ -22,12 +22,26 @@
       "Left hand": true
     },
     {
-      "condition": "IsEquippedType",
+      "condition": "OR",
       "requiredVersion": "1.0.0.0",
-      "Type": {
-        "value": 1.0
-      },
-      "Left hand": true
+      "Conditions": [
+        {
+          "condition": "IsEquippedType",
+          "requiredVersion": "1.0.0.0",
+          "Type": {
+            "value": 1.0
+          },
+          "Left hand": true
+        },
+        {
+          "condition": "IsEquippedType",
+          "requiredVersion": "1.0.0.0",
+          "Type": {
+            "value": 2.0
+          },
+          "Left hand": true
+        }
+      ]
     }
   ],
   "triggersFromAnnotationsOnly": true,

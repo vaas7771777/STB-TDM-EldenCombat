@@ -12,6 +12,7 @@
 #include "EldenCompatibilityV1.h"
 #include "EldenControls.h"
 #include "GitVersion.h"
+#include "STBWeaponSets.h"
 #include "WeaponMagic.h"
 
 // CommonLib declares this destructor for engine objects. The port owns its attack-data copy.
@@ -732,6 +733,7 @@ namespace
 		if (!WeaponMagic::Install(forms))
 			REX::ERROR("EC magic disabled: check STB.esp forms, power perks and SE 1.5.97 hooks");
 		ReduceDamage::next = REL::GetTrampoline().write_call<5>(site, ReduceDamage::Run);
+		STBWeaponSets::Install(forms);
 		EldenCombo::Install();
 		EldenControls::Install();
 		EldenCombo::InstallDamageMenu();

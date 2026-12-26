@@ -1707,6 +1707,7 @@ namespace EldenCombo
 		const std::map<std::string_view, const char*> kClassLabels{
 			{ "battleaxe", "Секира" }, { "colossalsword", "Гигантский меч" }, { "curvedsword", "Сабля" },
 			{ "dagger", "Кинжал" }, { "fist", "Кулаки" }, { "greatsword", "Двуручный меч" },
+			{ "erdlc_lightgreatsword1h", "Длинный меч" }, { "erdlc_backhandblade", "Танто (обратный хват)" },
 			{ "katana", "Катана" }, { "katana_2h", "Двуручная катана" }, { "mace", "Булава" },
 			{ "spear", "Копьё" }, { "spear_2h", "Двуручное копьё / посох" }, { "sword", "Меч" }, { "thrustingsword", "Рапира" },
 			{ "waraxe", "Топор" }, { "warhammer", "Молот" },

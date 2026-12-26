@@ -1,6 +1,6 @@
 {
   "name": "Elden Ring DLC BackhandBlade Paired3",
-  "priority": 93700907,
+  "priority": 93900907,
   "conditions": [
     {
       "condition": "IsActorBase",
@@ -22,12 +22,26 @@
       "Left hand": false
     },
     {
-      "condition": "IsEquippedType",
+      "condition": "OR",
       "requiredVersion": "1.0.0.0",
-      "Type": {
-        "value": 1.0
-      },
-      "Left hand": false
+      "Conditions": [
+        {
+          "condition": "IsEquippedType",
+          "requiredVersion": "1.0.0.0",
+          "Type": {
+            "value": 1.0
+          },
+          "Left hand": false
+        },
+        {
+          "condition": "IsEquippedType",
+          "requiredVersion": "1.0.0.0",
+          "Type": {
+            "value": 2.0
+          },
+          "Left hand": false
+        }
+      ]
     },
     {
       "condition": "IsEquippedHasKeyword",
@@ -41,12 +55,26 @@
       "Left hand": true
     },
     {
-      "condition": "IsEquippedType",
+      "condition": "OR",
       "requiredVersion": "1.0.0.0",
-      "Type": {
-        "value": 1.0
-      },
-      "Left hand": true
+      "Conditions": [
+        {
+          "condition": "IsEquippedType",
+          "requiredVersion": "1.0.0.0",
+          "Type": {
+            "value": 1.0
+          },
+          "Left hand": true
+        },
+        {
+          "condition": "IsEquippedType",
+          "requiredVersion": "1.0.0.0",
+          "Type": {
+            "value": 2.0
+          },
+          "Left hand": true
+        }
+      ]
     },
     {
       "condition": "CompareValues",

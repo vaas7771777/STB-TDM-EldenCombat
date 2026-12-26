@@ -1,10 +1,26 @@
 #pragma once
 
+#include "STBWeaponSets.h"
+
 namespace BackhandScabbard
 {
-	// The test blade has reversed weapon geometry, while its detached scabbard
-	// uses the ordinary sheath transform. Turn the visible blade back inside
-	// the scabbard only when the model is actually attached to a sheath node.
+	// Change the player's third-person instance only. Keep the detached Scb,
+	// inventory meshes and the original NIF untouched. Silver Hand meshes use
+	// local Z along the blade, while the other models use local Y.
+	inline void Orient(RE::NiAVObject* root, const char* name, int forwardAxis, bool drawn)
+	{
+		const auto shape = root->GetObjectByName(RE::BSFixedString(name));
+		if (!shape || (shape->local.rotate.entry[1][forwardAxis] < 0.f) == drawn)
+			return;
+		for (auto axis : { 1, 2 })
+			for (auto& value : shape->local.rotate.entry[axis])
+				value = -value;
+		shape->local.translate.y = -shape->local.translate.y;
+		shape->local.translate.z = -shape->local.translate.z;
+		RE::NiUpdateData update{};
+		shape->Update(update);
+	}
+
 	inline void Update(RE::PlayerCharacter* a_player)
 	{
 		if (!a_player)
@@ -15,7 +31,11 @@ namespace BackhandScabbard
 		for (const auto& part : biped->objects) {
 			const auto weapon = part.item ? part.item->As<RE::TESObjectWEAP>() : nullptr;
 			const auto model = weapon ? weapon->GetModel() : nullptr;
-			if (!model || _stricmp(model, "STB\\ERDLC\\TestBackhandBlade.nif") != 0 || !part.partClone)
+			if (!model || !part.partClone)
+				continue;
+			const bool tanto = STBWeaponSets::backhand && weapon->GetWeaponType() == RE::WEAPON_TYPE::kOneHandDagger &&
+				weapon->HasKeyword(STBWeaponSets::backhand);
+			if (!tanto && _stricmp(model, "STB\\ERDLC\\TestBackhandBlade.nif") != 0)
 				continue;
 			bool drawn = a_player->IsWeaponDrawn();
 			for (auto node = part.partClone->parent; node; node = node->parent) {
@@ -32,17 +52,13 @@ namespace BackhandScabbard
 					break;
 				}
 			}
-			for (const auto name : { "Material.000001_sheath_dae.dds", "Material.000001_sheath_dae.dds_1", "Material.000001_sheath_dae.dds_2" }) {
-				const auto shape = part.partClone->GetObjectByName(RE::BSFixedString(name));
-				if (!shape || (shape->local.rotate.entry[1][1] < 0.f) == drawn)
-					continue;
-				for (auto axis : { 1, 2 })
-					for (auto& value : shape->local.rotate.entry[axis])
-						value = -value;
-				shape->local.translate.y = -shape->local.translate.y;
-				shape->local.translate.z = -shape->local.translate.z;
-				RE::NiUpdateData update{};
-				shape->Update(update);
+			if (tanto && _stricmp(model, "weapons\\silver\\silvertanto.nif") == 0) {
+				for (const auto name : { "1stPersonSilverTanto_blade:0", "1stPersonSilverTanto_tsuka:0", "1stPersonSilverTanto_tsuba:0",
+					"1stPersonSilverTanto_habaki:0", "EdgeBlood", "EdgeBlood01" })
+					Orient(part.partClone.get(), name, 2, drawn);
+			} else {
+				for (const auto name : { "Material.000001_sheath_dae.dds", "Material.000001_sheath_dae.dds_1", "Material.000001_sheath_dae.dds_2" })
+					Orient(part.partClone.get(), name, 1, drawn);
 			}
 		}
 	}
