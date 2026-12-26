@@ -10,36 +10,41 @@ namespace fs = std::filesystem;
 
 int main(int argc, char** argv)
 {
-	constexpr Loadout right{ Backhand, Ordinary };
-	constexpr Loadout left{ Ordinary, Backhand };
-	constexpr Loadout both{ Backhand, Backhand };
-	constexpr Loadout solo{ Backhand, Other };
-	assert(!right.AtRest() && !left.AtRest() && solo.AtRest() && both.AtRest());
-	constexpr Loadout tantoRight{ Tanto, Dagger };
-	constexpr Loadout tantoLeft{ Dagger, Tanto };
+	constexpr Loadout right{ Tanto, Empty };
+	constexpr Loadout left{ Empty, Tanto };
+	constexpr Loadout both{ Tanto, Tanto };
+	constexpr Loadout shield{ Tanto, Shield };
+	constexpr Loadout tantoRight{ Tanto, Other };
+	constexpr Loadout tantoLeft{ Other, Tanto };
+	for (auto r : { Empty, Shield, Tanto, Other }) {
+		for (auto l : { Empty, Shield, Tanto, Other }) {
+			const Loadout loadout{ r, l };
+			const bool hasTanto = r == Tanto || l == Tanto;
+			const bool allowed = hasTanto && r != Other && l != Other;
+			assert(loadout.AllowsReverse() == allowed);
+			assert(loadout.UseStandardSet() == (hasTanto && !allowed));
+			assert(Frame{ loadout }.reverse == allowed);
+		}
+	}
 	for (auto hands : { tantoRight, tantoLeft }) {
-		assert(hands.MixedDaggers() && !hands.AtRest());
 		Frame attack{ hands };
 		attack.Consider("1HM_AttackPower.hkx", "OpenAnimationReplacer/Dagger Heavy2 Charge/1HM_AttackPower.hkx", .4f);
 		assert(!attack.reverse);
 		attack.Consider("1HM_AttackPower.hkx", "", .1f);
 		assert(!attack.reverse);
 	}
-	for (auto hands : { Loadout{ Tanto, Tanto }, Loadout{ Tanto, Other }, Loadout{ Tanto, Ordinary },
-		Loadout{ Backhand, Dagger }, Loadout{ Dagger, Dagger } })
-		assert(!hands.MixedDaggers());
 
 	// The same vanilla slot is used by two tantos and by a tanto + dagger.
 	constexpr auto pair = "Animations\\DW1HM1HM_PowerAttack.hkx";
 	constexpr auto strike = "Animations\\1HM_AttackRight.hkx";
 	constexpr auto offhand = "Animations\\DWRunBack_AttackRight.hkx";
 	constexpr auto normal = "openanimationreplacer/STB Universal Retarget - Dual Daggers/Dagger Paired1/DW1HM1HM_PowerAttack.hkx";
-	for (auto hands : { right, left, both }) {
+	for (auto hands : { tantoRight, tantoLeft, both }) {
 		Frame frame{ hands };
 		frame.Consider(pair, "", .2f);
-		assert(frame.reverse == hands.AtRest());
+		assert(frame.reverse == hands.AllowsReverse());
 		frame.Consider("DW_ShieldAdjustment.hkx", "OpenAnimationReplacer/DLC BackhandBlade Left Attachment/DW_ShieldAdjustment.hkx", 0.f);
-		assert(frame.reverse == hands.AtRest());
+		assert(frame.reverse == hands.AllowsReverse());
 		frame.Consider(pair, normal, .1f);
 		assert(!frame.reverse);
 	}
@@ -78,10 +83,11 @@ int main(int argc, char** argv)
 			mixed.Consider(slot, binding, 0.f);
 			assert(!mixed.reverse);
 		}
-		for (auto hands : { right, left, both }) {
+		for (auto hands : { right, left, both, shield }) {
 			Frame fallback{ hands };
 			fallback.Consider(slot, "", 0.f);
-			assert(fallback.reverse == (hands.AtRest() || (!paired && (isLeft ? hands.left : hands.right) == Backhand)));
+			assert(fallback.reverse == ((hands.right == Tanto && hands.left == Tanto) ||
+				(!paired && (isLeft ? hands.left : hands.right) == Tanto)));
 		}
 		Frame resolved{ both };
 		resolved.Consider(slot, binding, 0.f);

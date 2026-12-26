@@ -13,6 +13,8 @@ STEPS = {"Light": "915", "Heavy": "916", "Paired": "917", "Left": "918"}
 # A hand is (weapon type, STB_EldenDLC keyword), with no other special keywords.
 SWORD, DAGGER, EMPTY = (1, None), (2, None), (0, None)
 LONG, TANTO, TEST_BLADE = (1, "809"), (2, "804"), (1, "804")
+AXE, MACE, SHIELD = (3, None), (4, None), (11, None)
+PRESETS = {}
 
 
 def matches(rule, hands, values, player=True):
@@ -21,6 +23,10 @@ def matches(rule, hands, values, player=True):
     kind = rule["condition"]
     if kind == "OR":
         return any(matches(c, hands, values, player) for c in rule["Conditions"])
+    if kind == "AND":
+        return all(matches(c, hands, values, player) for c in rule["Conditions"])
+    if kind == "PRESET":
+        return all(matches(c, hands, values, player) for c in PRESETS[rule["Preset"]])
     if kind == "IsActorBase":
         return player and rule["Actor base"] == {"pluginName": "Skyrim.esm", "formID": "7"}
     if kind == "CompareValues":
@@ -36,6 +42,10 @@ def matches(rule, hands, values, player=True):
 
 
 def check():
+    root = OAR / "STB Elden Combat"
+    PRESETS.clear()
+    for preset in json.loads((root / "config.json").read_bytes())["conditionPresets"]:
+        PRESETS[preset["name"]] = preset["conditions"]
     configs = {}
     candidates = defaultdict(list)
     for folder in ("STB Elden Combat", "STB Universal Retarget - Dual Daggers"):
@@ -67,7 +77,7 @@ def check():
             rules, clips = configs[path]
             paired = action.startswith(("Pair", "Dual"))
             left = action.startswith("Left")
-            partner = SWORD if item == TANTO else ordinary
+            partner = EMPTY if item == TANTO else ordinary
             hands = (item, item) if paired else (partner, item) if left else (item, EMPTY)
             values = dict.fromkeys(STEPS.values(), 1)
             values["91B"] = int(action.endswith(" Charge"))
@@ -81,17 +91,32 @@ def check():
                 winner = wins(clip, hands, values)
                 assert winner == path, (hands, clip, path, winner)
                 checked += 1
-    # Compare both hand orders to two ordinary daggers, including charged
-    # steps, all five directions, sprint and both jump landing variants.
-    root = OAR / "STB Elden Combat"
+                if item == TANTO and not paired and not left:
+                    assert wins(clip, (TANTO, SHIELD), values) == path, (path, clip)
+                    checked += 1
+    # A mixed loadout should select the same attacks as replacing only
+    # the tanto with a regular dagger, preserving the other weapon's set.
     powers = {clip for clip in configs[root / "Dagger"][1]
               if clip.startswith("1hm_attackpower") or "heavy" in clip}
     special = {clip for clip in powers if "sprint" in clip or "heavy" in clip}
     assert len(powers) == 9 and len(special) == 4
-    mixed = ((TANTO, DAGGER), (DAGGER, TANTO))
+    partners = (DAGGER, SWORD, AXE, MACE, LONG)
+    mixed = [(TANTO, p) for p in partners] + [(p, TANTO) for p in partners]
+    blocked = [*mixed, (TEST_BLADE, TANTO), (TANTO, TEST_BLADE)]
+    for kind in (5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18):
+        blocked.extend(((TANTO, (kind, None)), ((kind, None), TANTO)))
+    allowed = ((TANTO, EMPTY), (EMPTY, TANTO), (TANTO, SHIELD), (SHIELD, TANTO), (TANTO, TANTO))
+    for hands in allowed:
+        assert all(matches(c, hands, {}) for c in PRESETS["Tanto loadout"]), hands
+    for hands in blocked:
+        assert not all(matches(c, hands, {}) for c in PRESETS["Tanto loadout"]), hands
+
+    def ordinary_pair(hands):
+        return tuple(DAGGER if hand == TANTO else hand for hand in hands)
+
     for path, (rules, clips) in configs.items():
         if path.name.startswith("DLC BackhandBlade "):
-            for hands in mixed:
+            for hands in blocked:
                 # The hand predicates alone must reject this loadout for every
                 # action, including the shield adjustment, regardless of step.
                 assert not all(matches(c, hands, {}) for c in rules if c["condition"] != "CompareValues"), path
@@ -104,10 +129,12 @@ def check():
                 assert plain.name == ("Dagger" if clip in special or (step == 1 and not charge)
                                       else f"Dagger Heavy{step}" + (" Charge" if charge else ""))
                 for hands in mixed:
-                    assert wins(clip, hands, values) == plain, (hands, clip, values)
-                for hands in ((TANTO, EMPTY), (TANTO, TANTO), (TANTO, SWORD), (TEST_BLADE, DAGGER)):
+                    assert wins(clip, hands, values) == wins(clip, ordinary_pair(hands), values), (hands, clip, values)
+                    checked += 1
+                for hands in ((TANTO, EMPTY), (TANTO, TANTO), (TANTO, SHIELD), (TEST_BLADE, DAGGER)):
                     assert wins(clip, hands, values).name.startswith("DLC BackhandBlade "), (hands, clip)
-                checked += 7
+                    checked += 1
+                checked += 1
     # LMB is the dual-wield slot, left sprint slot or paired jump. The graph
     # calls that jump "Light" even though it attacks with both daggers.
     for step in range(1, int(INI["dagger"].getfloat("Paired")) + 1):
@@ -122,8 +149,9 @@ def check():
             plain = wins(clip, (DAGGER, DAGGER), values)
             assert plain.name == action, (clip, plain)
             for hands in mixed:
-                assert wins(clip, hands, values) == plain, (hands, clip)
-            checked += 3
+                assert wins(clip, hands, values) == wins(clip, ordinary_pair(hands), values), (hands, clip)
+                checked += 1
+            checked += 1
     print(f"Verified {checked} OAR clip selections including the original test blade.")
 
 

@@ -25,14 +25,16 @@ namespace STBWeaponSets
 		using Hand = BackhandGrip::Hand;
 		const auto equipped = [player](bool left) {
 			const auto object = player->GetEquippedObject(left);
-			const auto weapon = object ? object->As<RE::TESObjectWEAP>() : nullptr;
-			const auto type = weapon ? weapon->GetWeaponType() : Type::kHandToHandMelee;
-			if (type < Type::kOneHandSword || type > Type::kOneHandMace)
-				return Hand::Other;
-			const bool reverse = backhand && weapon->HasKeyword(backhand);
-			if (type == Type::kOneHandDagger)
-				return reverse ? Hand::Tanto : Hand::Dagger;
-			return reverse ? Hand::Backhand : Hand::Ordinary;
+			if (!object)
+				return Hand::Empty;
+			if (const auto weapon = object->As<RE::TESObjectWEAP>()) {
+				if (weapon->GetWeaponType() == Type::kHandToHandMelee)
+					return Hand::Empty;
+				if (weapon->GetWeaponType() == Type::kOneHandDagger && backhand && weapon->HasKeyword(backhand))
+					return Hand::Tanto;
+			}
+			const auto armor = object->As<RE::TESObjectARMO>();
+			return armor && armor->IsShield() ? Hand::Shield : Hand::Other;
 		};
 		return { equipped(false), equipped(true) };
 	}

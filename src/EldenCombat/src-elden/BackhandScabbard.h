@@ -9,9 +9,8 @@ namespace BackhandScabbard
 	inline bool ReverseTanto(RE::PlayerCharacter* player)
 	{
 		BackhandGrip::Frame frame{ STBWeaponSets::Hands(player) };
-		// Paired attacks and right-hand power attacks both use the dagger grip.
-		// No outgoing clip can change it until the equipment changes.
-		if (frame.hands.MixedDaggers())
+		// A fading backhand clip must not turn a mixed loadout backwards.
+		if (!frame.hands.AllowsReverse())
 			return false;
 		RE::BSTSmartPointer<RE::BSAnimationGraphManager> manager;
 		if (!player->GetAnimationGraphManager(manager) || !manager)

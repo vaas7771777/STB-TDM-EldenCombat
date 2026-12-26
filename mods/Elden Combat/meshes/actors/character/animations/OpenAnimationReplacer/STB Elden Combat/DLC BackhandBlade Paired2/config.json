@@ -89,6 +89,11 @@
       "Value B": {
         "value": 2.0
       }
+    },
+    {
+      "condition": "PRESET",
+      "requiredVersion": "2.2.0.0",
+      "Preset": "Tanto loadout"
     }
   ],
   "triggersFromAnnotationsOnly": true,

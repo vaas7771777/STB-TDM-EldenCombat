@@ -1,4 +1,148 @@
 {
   "name": "STB Elden Combat",
-  "author": "TSW"
+  "author": "TSW",
+  "conditionPresets": [
+    {
+      "name": "Tanto loadout",
+      "description": "A tanto needs an empty hand, a shield or another tanto opposite it. Applies to either hand.",
+      "conditions": [
+        {
+          "condition": "OR",
+          "requiredVersion": "1.0.0.0",
+          "Conditions": [
+            {
+              "condition": "IsEquippedType",
+              "requiredVersion": "1.0.0.0",
+              "negated": true,
+              "Type": {
+                "value": 2.0
+              },
+              "Left hand": false
+            },
+            {
+              "condition": "IsEquippedHasKeyword",
+              "requiredVersion": "1.0.0.0",
+              "negated": true,
+              "Keyword": {
+                "form": {
+                  "pluginName": "STB_EldenDLC.esp",
+                  "formID": "804"
+                }
+              },
+              "Left hand": false
+            },
+            {
+              "condition": "IsEquippedType",
+              "requiredVersion": "1.0.0.0",
+              "Type": {
+                "value": 0.0
+              },
+              "Left hand": true
+            },
+            {
+              "condition": "IsEquippedType",
+              "requiredVersion": "1.0.0.0",
+              "Type": {
+                "value": 11.0
+              },
+              "Left hand": true
+            },
+            {
+              "condition": "AND",
+              "requiredVersion": "1.0.0.0",
+              "Conditions": [
+                {
+                  "condition": "IsEquippedType",
+                  "requiredVersion": "1.0.0.0",
+                  "Type": {
+                    "value": 2.0
+                  },
+                  "Left hand": true
+                },
+                {
+                  "condition": "IsEquippedHasKeyword",
+                  "requiredVersion": "1.0.0.0",
+                  "Keyword": {
+                    "form": {
+                      "pluginName": "STB_EldenDLC.esp",
+                      "formID": "804"
+                    }
+                  },
+                  "Left hand": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "condition": "OR",
+          "requiredVersion": "1.0.0.0",
+          "Conditions": [
+            {
+              "condition": "IsEquippedType",
+              "requiredVersion": "1.0.0.0",
+              "negated": true,
+              "Type": {
+                "value": 2.0
+              },
+              "Left hand": true
+            },
+            {
+              "condition": "IsEquippedHasKeyword",
+              "requiredVersion": "1.0.0.0",
+              "negated": true,
+              "Keyword": {
+                "form": {
+                  "pluginName": "STB_EldenDLC.esp",
+                  "formID": "804"
+                }
+              },
+              "Left hand": true
+            },
+            {
+              "condition": "IsEquippedType",
+              "requiredVersion": "1.0.0.0",
+              "Type": {
+                "value": 0.0
+              },
+              "Left hand": false
+            },
+            {
+              "condition": "IsEquippedType",
+              "requiredVersion": "1.0.0.0",
+              "Type": {
+                "value": 11.0
+              },
+              "Left hand": false
+            },
+            {
+              "condition": "AND",
+              "requiredVersion": "1.0.0.0",
+              "Conditions": [
+                {
+                  "condition": "IsEquippedType",
+                  "requiredVersion": "1.0.0.0",
+                  "Type": {
+                    "value": 2.0
+                  },
+                  "Left hand": false
+                },
+                {
+                  "condition": "IsEquippedHasKeyword",
+                  "requiredVersion": "1.0.0.0",
+                  "Keyword": {
+                    "form": {
+                      "pluginName": "STB_EldenDLC.esp",
+                      "formID": "804"
+                    }
+                  },
+                  "Left hand": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

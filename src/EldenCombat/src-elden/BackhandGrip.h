@@ -6,30 +6,31 @@
 
 namespace BackhandGrip
 {
-	enum class Hand { Other, Ordinary, Backhand, Dagger, Tanto };
-
-	inline bool Reversed(Hand hand)
-	{
-		return hand == Hand::Backhand || hand == Hand::Tanto;
-	}
+	enum class Hand { Empty, Shield, Tanto, Other };
 
 	struct Loadout
 	{
 		Hand right;
 		Hand left;
 
-		bool MixedDaggers() const
+		constexpr bool HasTanto() const
 		{
-			return (right == Hand::Tanto && left == Hand::Dagger) ||
-				(right == Hand::Dagger && left == Hand::Tanto);
+			return right == Hand::Tanto || left == Hand::Tanto;
 		}
 
-		// Hold a mixed pair forward between attacks.
-		bool AtRest() const
+		// Keep in sync with the "Tanto loadout" OAR preset. The DLC test
+		// sword shares keyword 804 but isn't a second tanto.
+		constexpr bool AllowsReverse() const
 		{
-			if (right == Hand::Other)
-				return Reversed(left);
-			return Reversed(right) && (left == Hand::Other || Reversed(left));
+			if (!HasTanto())
+				return false;
+			const auto partner = right == Hand::Tanto ? left : right;
+			return partner == Hand::Empty || partner == Hand::Shield || partner == Hand::Tanto;
+		}
+
+		constexpr bool UseStandardSet() const
+		{
+			return HasTanto() && !AllowsReverse();
 		}
 	};
 
@@ -43,14 +44,14 @@ namespace BackhandGrip
 	struct Frame
 	{
 		Loadout hands;
-		bool reverse{ hands.AtRest() };
+		bool reverse{ hands.AllowsReverse() };
 		float newest{ std::numeric_limits<float>::max() };
 
 		// The incoming attack has the smallest elapsed time during a blend.
 		// DW_ShieldAdjustment is active even in idle and never selects a grip.
 		void Consider(std::string_view slot, std::string_view binding, float elapsed)
 		{
-			if (hands.MixedDaggers() || elapsed >= newest)
+			if (!hands.AllowsReverse() || elapsed >= newest)
 				return;
 			auto file = slot.empty() ? binding : slot;
 			file.remove_prefix(file.find_last_of("/\\") + 1);
@@ -63,11 +64,11 @@ namespace BackhandGrip
 			if (Contains(binding, "OpenAnimationReplacer")) {
 				reverse = Contains(binding, "DLC BackhandBlade ");
 			} else if (Contains(file, "DW1HM1HM_PowerAttack") || Contains(file, "1HMLeftHand_AttackForwardSprint")) {
-				reverse = Reversed(hands.right) && Reversed(hands.left);
+				reverse = hands.right == Hand::Tanto && hands.left == Hand::Tanto;
 			} else if (Contains(file, "DW") && Contains(file, "_AttackRight")) {
-				reverse = Reversed(hands.left);
+				reverse = hands.left == Hand::Tanto;
 			} else {
-				reverse = Reversed(hands.right) && (Contains(file.substr(0, 4), "1HM_") || Contains(file, "JumpAttack"));
+				reverse = hands.right == Hand::Tanto && (Contains(file.substr(0, 4), "1HM_") || Contains(file, "JumpAttack"));
 			}
 		}
 	};

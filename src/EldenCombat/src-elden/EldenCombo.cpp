@@ -398,6 +398,10 @@ namespace EldenCombo
 						if (!rw->HasKeyword(keyword)) {
 							continue;
 						}
+#ifdef TSW_STB_PORT
+						if (keyword == STBWeaponSets::backhand && STBWeaponSets::Hands(a_player).UseStandardSet())
+							break;
+#endif
 						const bool both = std::ranges::any_of(g_keywords, [&](const auto& a_other) {
 							return a_other.second == name && lw->HasKeyword(a_other.first);
 						});
@@ -422,9 +426,9 @@ namespace EldenCombo
 				for (const auto& [keyword, name] : g_keywords) {
 					if (weapon->HasKeyword(keyword)) {
 #ifdef TSW_STB_PORT
-						// A tanto + dagger uses the dagger set throughout, including
-						// charge preparation, sprint and the airborne attack.
-						if (keyword == STBWeaponSets::backhand && STBWeaponSets::Hands(a_player).MixedDaggers())
+						// In a mixed loadout the tanto uses the ordinary dagger's
+						// charge windows and damage. Keep the other weapon's own set.
+						if (keyword == STBWeaponSets::backhand && STBWeaponSets::Hands(a_player).UseStandardSet())
 							break;
 						if (name == "katana" && type == 5) {
 							return "katana_2h";

@@ -75,6 +75,11 @@
           "Left hand": true
         }
       ]
+    },
+    {
+      "condition": "PRESET",
+      "requiredVersion": "2.2.0.0",
+      "Preset": "Tanto loadout"
     }
   ],
   "triggersFromAnnotationsOnly": true,
