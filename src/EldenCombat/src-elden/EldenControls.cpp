@@ -147,7 +147,7 @@ namespace EldenControls
 		bool g_refreshBindings{ true };
 		std::atomic<bool> g_stbPowerPressed{ false };
 		std::uint16_t g_originalMouseKey{ 1 };
-		std::atomic<bool> g_jumpActive{ false };
+		std::atomic<JumpDamage> g_jumpDamage{};
 		std::atomic<bool> g_jumpLanding{ false };
 		std::atomic<std::uint64_t> g_jumpExitUntil{ 0 };
 		struct QueuedLandingDodge
@@ -253,6 +253,8 @@ namespace EldenControls
 			float left = 0.0f;
 			float jump = 0.0f;
 			float firstSwing = 0.0f;
+			std::uint8_t hits{};
+			std::uint8_t swings{};
 		};
 
 		JumpTiming ReadJumpTiming(const RE::hkaAnimation& a_animation, std::string_view a_name)
@@ -280,9 +282,12 @@ namespace EldenControls
 						const auto value = tag.substr(sizeof("STB_JumpAirHitEnd:") - 1);
 						std::from_chars(value.data(), value.data() + value.size(), timing.hitEnd);
 					} else if (tag == "weaponSwing" || tag == "weaponLeftSwing") {
+						++timing.swings;
 						timing.firstSwing = std::min(timing.firstSwing, marker.time);
 					} else if (tag == "Collision_AttackEnd" || tag == "HitFrame" || tag == "HitFrame.Left" ||
 					           tag.starts_with("Collision_Remove.Node(")) {
+						if (tag == "HitFrame" || tag == "HitFrame.Left")
+							++timing.hits;
 						lastContact = std::max(lastContact, marker.time);
 					}
 				}
@@ -349,7 +354,7 @@ namespace EldenControls
 					const auto player = RE::PlayerCharacter::GetSingleton();
 					if (player && player->GetCharController() == a_controller && UseAttackMotion()) {
 						const float weight = g_landingWeight.load();
-						if (weight <= 0.0f || (!g_jumpActive.load() && player->GetAttackState() != RE::ATTACK_STATE_ENUM::kNone)) {
+						if (weight <= 0.0f || (!JumpAttacking() && player->GetAttackState() != RE::ATTACK_STATE_ENUM::kNone)) {
 							return func(a_controller, a_velocity);
 						}
 						const auto velocity = g_landingVelocity.load();
@@ -715,7 +720,7 @@ namespace EldenControls
 			g_jump.attackData = it->second;
 			ResetLandingMotion();
 			g_jumpExitUntil.store(0);
-			g_jumpActive.store(true);
+			g_jumpDamage.store({ true, a_power });
 			EldenCombo::Interrupt("удар в прыжке");
 #endif
 			if (g_settings.log) {
@@ -733,7 +738,7 @@ namespace EldenControls
 #ifdef TSW_STB_PORT
 			g_jump.attackData.reset();
 			a_player->SetGraphVariableBool(kJumpGraphGuard, false);
-			g_jumpActive.store(false);
+			g_jumpDamage.store({});
 			g_jumpLanding.store(false);
 			g_jumpExitUntil.store(Grounded(a_player) ? ::GetTickCount64() + 350 : 0);
 			if (a_releaseMovement && g_landingMotion.load() && Grounded(a_player)) {
@@ -915,6 +920,10 @@ namespace EldenControls
 			}
 			const bool ready = !g_jump.landing && !airborne;
 			const auto clip = ReadJumpClip(a_player, ready);
+			// Air and landing are phases of the same swing. Keep the full set of
+			// contacts even while OAR switches clips or enters a recovery-only clip.
+			if (g_jump.power && clip && clip->timing.hits && clip->timing.swings)
+				g_jumpDamage.store({ true, true, clip->timing.hits, clip->timing.swings });
 			const float elapsed = Now() - g_jump.phaseSince;
 			g_jump.seenClip |= clip.has_value();
 			if (g_jump.landing) {
@@ -2626,7 +2635,7 @@ namespace EldenControls
 		g_landingRoll = {};
 		ClearQueuedJumpInput();
 		ClearLandingDodge(true);
-		g_jumpActive.store(false);
+		g_jumpDamage.store({});
 		g_jumpLanding.store(false);
 		g_jumpExitUntil.store(0);
 		ResetLandingMotion();
@@ -2642,10 +2651,14 @@ namespace EldenControls
 	}
 #endif
 
+#ifdef TSW_STB_PORT
+	JumpDamage CurrentJumpDamage() { return g_jumpDamage.load(); }
+#endif
+
 	bool JumpAttacking()
 	{
 #ifdef TSW_STB_PORT
-		return g_jumpActive.load();
+		return CurrentJumpDamage().active;
 #else
 		return g_jump.active;
 #endif

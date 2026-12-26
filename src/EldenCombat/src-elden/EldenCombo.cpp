@@ -1363,10 +1363,11 @@ namespace EldenCombo
 #ifdef TSW_STB_PORT
 		g_fullChargeScale = std::clamp(ReadFloat("FullChargeScale", 2.5f / 1.5f), 1.0f, 5.0f);
 		g_powerDamage.sprint = ReadFloat("SprintPowerDamage", g_powerDamage.sprint);
+		g_powerDamage.jump = ReadFloat("JumpPowerDamage", g_powerDamage.jump);
 		g_powerDamage.ground = ReadFloat("GroundPowerDamage", g_powerDamage.ground);
 		g_powerDamage.fullCharge = ReadFloat("ChargedPowerDamage", g_powerDamage.fullCharge);
-		REX::INFO("множители силовых STB: спринт ×{:.2f}, наземная ×{:.2f} до ×{:.2f}",
-		    g_powerDamage.sprint, g_powerDamage.ground, g_powerDamage.fullCharge);
+		REX::INFO("множители силовых STB: прыжок ×{:.2f}, спринт ×{:.2f}, наземная ×{:.2f} до ×{:.2f}",
+		    g_powerDamage.jump, g_powerDamage.sprint, g_powerDamage.ground, g_powerDamage.fullCharge);
 #endif
 		g_settings.blend = ReadFloat("ClipBlend", 0.0f) != 0.0f;
 		if (g_settings.pinBlend) {
@@ -1503,7 +1504,8 @@ namespace EldenCombo
 
 	float ChargeFraction(RE::Actor* a_attacker)
 	{
-		return g_settings.charge && a_attacker && a_attacker->IsPlayerRef() ? g_charge.fraction.load() : 0.0f;
+		return g_settings.charge && a_attacker && a_attacker->IsPlayerRef() && !EldenControls::JumpAttacking() ?
+		    g_charge.fraction.load() : 0.0f;
 	}
 #endif
 

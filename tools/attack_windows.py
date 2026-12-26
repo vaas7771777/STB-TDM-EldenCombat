@@ -43,6 +43,7 @@ def events(path):
 def scan():
     records = defaultdict(set)
     counts = Counter()
+    power_jumps = defaultdict(dict)
     for path in OAR.rglob("*.hkx"):
         tags = list(events(path))
         hits = [(tag, t) for tag, t in tags if tag in HITS]
@@ -52,6 +53,8 @@ def scan():
         counts[len(hits)] += 1
         stem = path.stem.lower()
         if "jump" in stem:
+            if stem in ("jumpattackheavy", "stb_jumpattacklandheavy"):
+                power_jumps[path.parent][stem] = sorted((tag, round(t, 5)) for tag, t in tags if tag in HITS or tag in SWINGS)
             if stem not in ("stb_jumpattacklandlight", "stb_jumpattacklandheavy"):
                 continue
             heavy = stem.endswith("heavy")
@@ -76,6 +79,13 @@ def scan():
                 kind = "Heavy1" if "power" in stem else "Light1"
         key = group.lower().removeprefix("kw ").replace("dlc ", "erdlc_")
         records[key, kind].add((len(hits), round(window, 5)))
+    # A full landing continues the airborne timeline. Switching clips must
+    # preserve the same hits and swings, including jumps with two contacts.
+    for folder, phases in power_jumps.items():
+        assert phases["jumpattackheavy"] == phases["stb_jumpattacklandheavy"], folder
+        if folder.parent.name == "Kw Colossalsword":
+            assert sum(tag in HITS for tag, _ in phases["jumpattackheavy"]) == 1, folder
+    print("Matched power jump air/landing pairs:", len(power_jumps))
     print("Clips by number of contacts:", dict(sorted(counts.items())))
     assert all(counts[i] for i in range(1, 5))
     return records

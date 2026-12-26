@@ -29,6 +29,15 @@ namespace EldenControls
 	}
 
 #ifdef TSW_STB_PORT
+	// One attack from the accepted airborne input through the landing clip.
+	struct JumpDamage
+	{
+		bool active{};
+		bool power{};
+		std::uint8_t hits{ 1 };
+		std::uint8_t swings{ 1 };
+	};
+	JumpDamage CurrentJumpDamage();
 	bool IsDodging(RE::PlayerCharacter* a_player);
 	extern "C" __declspec(dllexport) bool STBEldenCombatCanDodgeLanding();
 	extern "C" __declspec(dllexport) bool STBEldenCombatPrepareLandingDodge();

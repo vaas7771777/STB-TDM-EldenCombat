@@ -89,6 +89,7 @@ namespace AttackDamage
 		float step{ 1.0f };
 		float power{ 1.0f };
 		Cycle cycle;
+		bool jumpPower{};
 
 		// Remove only the base power multiplier already applied to this component.
 		// Keep weapon stats, skill bonuses, crits, target perks and resistances.
@@ -103,4 +104,11 @@ namespace AttackDamage
 			return Scale(applied) * static_cast<float>(cycle.hits) / static_cast<float>(std::max(1u, cycle.swings));
 		}
 	};
+
+	// A power jump has no combo step, charge window or ground recovery bonus.
+	// Its air and landing clips share one fixed multiplier per target.
+	inline Strike PowerJump(float multiplier, unsigned hits, unsigned swings)
+	{
+		return { 1.f, multiplier, { std::max(1u, hits), 1.f, 1.f, 1.f, std::max(1u, swings) }, true };
+	}
 }

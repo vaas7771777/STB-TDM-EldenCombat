@@ -44,6 +44,7 @@ namespace EldenCombo
 	struct PowerDamage
 	{
 		float sprint{ 1.5f };
+		float jump{ 1.5f };
 		float ground{ 1.3f };
 		float fullCharge{ 2.5f };
 	};

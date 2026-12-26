@@ -131,13 +131,13 @@ namespace
 					const float incoming = a_hit->totalDamage;
 					const auto player = RE::PlayerCharacter::GetSingleton();
 					const auto strike = a_hit->weapon && a_hit->weapon->IsMelee() && !a_hit->weapon->IsHandToHandMelee() &&
-						!a_hit->flags.any(RE::HitData::Flag::kPredictDamage) ?
+						(!a_hit->flags.any(RE::HitData::Flag::kPredictDamage) || EldenControls::CurrentJumpDamage().power) ?
 						StrikeTiming::Resolve(player, a_hit->attackData.get()) : std::nullopt;
 					if (strike) {
 						float applied = 1.f;
 						// STB DualPowerDamage already cancels both ATKD and the race perk
 						// for a power attack with two weapons, including a one-hand heavy.
-						if (a_hit->flags.any(RE::HitData::Flag::kPowerAttack) && !HasTwoMeleeWeapons(player)) {
+						if ((strike->jumpPower || a_hit->flags.any(RE::HitData::Flag::kPowerAttack)) && !HasTwoMeleeWeapons(player)) {
 							const auto text = a_hit->attackData->event.c_str();
 							const std::string_view event = text ? text : "";
 							const float record = IsSprintAttack(event) && !event.ends_with("_TSWElden") ?
@@ -145,6 +145,10 @@ namespace
 							applied = record * STBPerkMultiplier(player);
 						}
 						a_hit->totalDamage *= strike->Scale(applied);
+						if (strike->jumpPower && EldenCombo::TraceEnabled() && !a_hit->flags.any(RE::HitData::Flag::kPredictDamage))
+							REX::INFO("EC jump heavy: weapon={:08X} target={:08X} base={:.3f} power={:.3f} hits={} perHit={:.4f} {:.2f} -> {:.2f}",
+								a_hit->weapon->GetFormID(), a_hit->target.native_handle(), applied, strike->power,
+								strike->cycle.hits, strike->Scale(), incoming, a_hit->totalDamage);
 					} else {
 						if (a_hit->flags.any(RE::HitData::Flag::kPowerAttack)) {
 							const auto event = a_hit->attackData->event.c_str();

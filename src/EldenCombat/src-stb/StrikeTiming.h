@@ -106,13 +106,22 @@ namespace StrikeTiming
 
 	inline std::optional<AttackDamage::Strike> Resolve(RE::PlayerCharacter* player, const RE::BGSAttackData* attack, bool atSwing = false)
 	{
+		const auto airborne = EldenControls::CurrentJumpDamage();
+		// The jump controller uses attackPowerStartForward for the engine cost.
+		// Resolve this before ground combo state, the previous strike cache and
+		// active nodes (which can be unavailable at the air/landing transition).
+		if (airborne.active && airborne.power) {
+			if (!player || !attack || attack->data.flags.any(RE::AttackData::AttackFlag::kBashAttack) || EldenCombo::Fists(player))
+				return std::nullopt;
+			return AttackDamage::PowerJump(EldenCombo::PowerDamageTargets().jump, airborne.hits, airborne.swings);
+		}
 		const auto step = EldenCombo::CurrentDamageStep(player, attack);
 		if (!step.attack || !step.moveset)
 			return std::nullopt;
 		const auto windows = AttackDamage::Find(*step.moveset);
 		if (!windows)
 			return std::nullopt;
-		const bool jump = EldenControls::JumpAttacking();
+		const bool jump = airborne.active;
 		const bool power = step.attack->data.flags.any(RE::AttackData::AttackFlag::kPowerAttack);
 		// Freeze on the first wave or contact, when the final clip and charge are known.
 		// No actor, graph, clip or HitData pointers survive the call.
@@ -129,7 +138,7 @@ namespace StrikeTiming
 			return std::nullopt;
 		const auto& damage = EldenCombo::PowerDamageTargets();
 		const float fraction = power && !jump && !step.sprint ? EldenCombo::ChargeFraction(player) : 0.f;
-		const float target = !power ? 1.f : step.sprint ? damage.sprint :
+		const float target = jump || !power ? 1.f : step.sprint ? damage.sprint :
 			AttackDamage::Power(damage.ground, damage.fullCharge, fraction);
 		const auto cycle = Measure(player, step, *windows, clip, power, jump, fraction);
 		last = { step.sequence, { step.scale, target, cycle } };

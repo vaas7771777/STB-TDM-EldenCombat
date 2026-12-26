@@ -79,6 +79,24 @@ int main()
 	Near(Power(1.3f, 2.5f, .5f), 1.9f, "half charge");
 	Near(Power(1.3f, 2.5f, 1.2f), 2.5f, "full charge");
 	Near(Power(1.1f, 3.1f, .25f), 1.6f, "user-defined power settings");
+	// UGS uses attackPowerStartForward (ATKD 2.3) but has a single jump
+	// contact at 0.65 s. Neither a preceding full charge nor a later landing
+	// changes the target. During a graph transition the fallback is one hit.
+	const Strike previous{ 1.20f, Power(1.3f, 2.5f, 1.f), {} };
+	Near(previous.Scale(), 3.f, "charged ground finisher");
+	const auto ugs = PowerJump(1.5f, 1, 1);
+	Check(ugs.jumpPower && ugs.step == 1.f, "jump is independent of the combo");
+	Near(ugs.Scale(), 1.5f, "UGS power jump");
+	Near(PowerJump(1.5f, 0, 0).Scale(), 1.5f, "air/landing transition");
+	Near(PowerJump(1.65f, 1, 1).Scale(), 1.65f, "independent jump setting");
+	for (const float applied : { 1.f, 1.3f, 1.5f, 2.3f, 2.3f * .65f }) {
+		Near(ugs.Scale(applied) * applied, 1.5f, "replace built-in jump power exactly once");
+		for (unsigned swings : { 1u, 2u }) {
+			const auto two = PowerJump(1.5f, 2, swings);
+			Near(two.Scale(applied) * applied, .75f, "multi-contact jump");
+			Near(two.WaveScale(applied) * applied * static_cast<float>(swings), 1.5f, "jump waves");
+		}
+	}
 	Near(Strike{ 0.f, 2.5f, {} }.Scale(), 0.f, "disabled step");
 	for (const auto& w : references) {
 		Check(Find(w.name) == &w && w.light > 0.f && w.finish > 0.f, w.name);
