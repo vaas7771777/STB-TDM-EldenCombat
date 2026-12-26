@@ -1,0 +1,15 @@
+{
+  "name": "Directional Dodges - Player",
+  "description": "Eight directional poses from Khazan; STB root motion scaled to 110% distance, original duration and graph triggers.",
+  "priority": 8230501,
+  "conditions": [
+    {
+      "condition": "IsActorBase",
+      "requiredVersion": "1.0.0.0",
+      "Actor base": {
+        "pluginName": "Skyrim.esm",
+        "formID": "7"
+      }
+    }
+  ]
+}
