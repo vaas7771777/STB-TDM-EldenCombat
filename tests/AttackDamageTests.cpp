@@ -32,17 +32,49 @@ namespace
 		Check(w != nullptr, name);
 		const auto dps = [w](std::initializer_list<Cycle> clips, bool dw, float speed) {
 			float total = 0.f, time = 0.f;
+			float first = 0.f, previous = 0.f;
 			std::size_t step = 0;
 			for (auto clip : clips) {
 				const float scale = 1.f + static_cast<float>(step++) * .05f;
 				clip.Light(*w, step == clips.size(), dw, speed);
-				total += Strike{ scale, 1.f, clip }.Scale() * static_cast<float>(clip.hits);
+				const float damage = Strike{ scale, 1.f, clip }.Scale() * static_cast<float>(clip.hits);
+				if (dw) {
+					if (step == 1)
+						first = damage;
+					Check(damage > previous, "paired total must rise on every step");
+					Near(damage, first * scale, "paired finisher keeps its configured multiplier");
+					previous = damage;
+				}
+				total += damage;
 				time += clip.window / speed;
 			}
 			return total / time;
 		};
-		for (float rate : { .72f, .82f, 1.f })
+		for (float rate : { .72f, .82f, 1.f, 1.30f })
 			Near(dps(paired, true, rate), dps(solo, false, 1.f), name);
+	}
+
+	void BoundWeapons()
+	{
+		// In STB the enchantment creates a separate elemental spell before
+		// the carrier's magnitude hook. The child alone must receive the scale.
+		for (const float base : { 34.f, 38.f, 60.f, 85.f }) {
+			Near(BoundPreview(base, base, 1.3f, 2.5f), base, "idle or filtered perk");
+			Near(BoundPreview(base, base * 1.1f, 1.3f, 2.5f), base * 1.1f, "unrelated modifier");
+			float prev = 0.f;
+			for (int percent = 0; percent <= 100; ++percent) {
+				const float target = Power(1.3f, 2.5f, static_cast<float>(percent) / 100.f);
+				const float preview = BoundPreview(base, base * 1.3f, 1.3f, target);
+				Check(preview > prev, "bound preview follows held charge");
+				Near(preview, base * target, "bound preview replaces x1.3");
+				for (const float perk : { 1.f, 1.3f }) {
+					Near(base * perk * Strike{ 1.f, target, {} }.Scale(perk), preview, "bound first hit matches preview");
+					Near(base * perk * Strike{ 1.05f, target, {} }.Scale(perk), preview * 1.05f, "bound second heavy");
+				}
+				prev = preview;
+			}
+			Near(base * Strike{ 1.25f, 1.f, {} }.Scale(), base * 1.25f, "bound light combo step six");
+		}
 	}
 
 	void ChargeSweep(std::string_view set, int step, bool dual, float hold, unsigned quickHits, float quick,
@@ -70,6 +102,17 @@ namespace
 
 int main()
 {
+	BoundWeapons();
+	// Recorded STB dual-wield playback, compared to the same sword with buffs.
+	Near(SoloRate(1.719f, true), 1.3223077f, "exclude intrinsic dual speed");
+	Near(SoloRate(1.322f, false), 1.322f, "keep independent speed effects");
+	const auto sword = Find("sword");
+	Check(sword != nullptr, "sword windows");
+	Cycle first{ 2, .93333f }, last{ 2, 2.10f };
+	first.Light(*sword, false, true, 1.3f);
+	last.Light(*sword, true, true, 1.3f);
+	Near(Strike{ 1.15f, 1.f, last }.Scale() / first.Share(), 1.15f, "sword #4 vs #1 per blade");
+	Near(Strike{ .7f, 1.f, last }.Scale() / first.Share(), .7f, "custom paired step is preserved");
 	Near(Cycle{ 1, .50f, .40f }.Share(), 1.f, "ordinary single unchanged");
 	Near(Cycle{ 2, .50f, .40f }.Share(), .625f, "two contacts in 0.5 s vs one in 0.4 s");
 	Near(Cycle{ 2, .40f, .40f, .8f }.Share(), .625f, "same duration at a slower playback rate");

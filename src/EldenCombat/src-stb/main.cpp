@@ -158,7 +158,7 @@ namespace
 						if (!a_hit->weapon || a_hit->weapon->IsMelee())
 							a_hit->totalDamage *= EldenCombo::CurrentDamageStep(player, a_hit->attackData.get()).scale;
 					}
-					if (EldenCombo::TraceEnabled() && a_hit->flags.any(RE::HitData::Flag::kMeleeAttack) &&
+					if (EldenCombo::TraceEnabled() && (strike || a_hit->flags.any(RE::HitData::Flag::kMeleeAttack)) &&
 					    !a_hit->flags.any(RE::HitData::Flag::kPredictDamage)) {
 						const auto event = a_hit->attackData->event.c_str();
 						const auto target = a_hit->target.get();
@@ -635,14 +635,17 @@ namespace
 			const auto event = attack && attack->event.c_str() ? std::string_view{ attack->event.c_str() } : std::string_view{};
 			const bool twoHanded = !Left && (type == 5 || type == 6 || type == 10);
 			const bool sprint = twoHanded && player->IsAttacking() && IsSprintAttack(event);
-			const bool paired = Left && event.find("DualWield") != std::string_view::npos && EldenCombo::PairedType(player) >= 0;
+			const bool dual = event.find("DualWield") != std::string_view::npos && EldenCombo::PairedType(player) >= 0;
+			const bool paired = Left && dual;
 			// Замер STB при скорости 1: канал двуручного / скорость записи = 1,17.
 			// Клипы TSWElden рассчитаны на ×1,5 от записи в обычном ударе и ×1 со спринта.
 			constexpr float stbTwoHandedBase = 1.17f;
 			const float clipReference = twoHanded ? (sprint ? 1.0f : reference[type] * 1.5f) / stbTwoHandedBase : reference[type];
 			const float baseAdjusted = speed * clipReference / record;
-			if (Left && type >= 1 && type <= 4)
-				StrikeTiming::soloRate.store(baseAdjusted);
+			if (!Left && type >= 1 && type <= 4) {
+				const bool boosted = dual && !player->IsSneaking() && !attack->data.flags.any(RE::AttackData::AttackFlag::kPowerAttack);
+				StrikeTiming::soloRate.store(AttackDamage::SoloRate(baseAdjusted, boosted));
+			}
 			// Бонусы скорости продолжают помогать паре до потолка темпа клипа.
 			const float adjusted = paired ? std::min(baseAdjusted * 0.72f, reference[type] * 0.82f) : baseAdjusted;
 			static thread_local RE::FormID lastWeapon = 0;

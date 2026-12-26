@@ -12,7 +12,7 @@ namespace AttackDamage
 		float light, finish;
 		float quick[2], charged[2], sprint[2], jump[2], landing[2];
 		float multiCharged[2], dualMultiCharged[2];
-		float pairedBudget, singleCost;
+		float pairedBase;
 	};
 
 	inline constexpr Windows references[]{
@@ -27,6 +27,13 @@ namespace AttackDamage
 		return nullptr;
 	}
 
+	// STB AttackSpeedCalculation adds 30% to ordinary, non-sneaking dual
+	// attacks. Remove only that built-in bonus from the solo comparison.
+	inline float SoloRate(float channel, bool boosted)
+	{
+		return boosted ? channel / 1.3f : channel;
+	}
+
 	// All windows are measured in animation time, up to the next attack input.
 	// An unrelated speed buff affects the reference and the strike equally.
 	struct Cycle
@@ -36,17 +43,17 @@ namespace AttackDamage
 		float reference{};
 		float relativeSpeed{ 1.0f };
 		unsigned swings{ 1 };
+		float pairedBase{};
 
 		void Light(const Windows& windows, bool finish, bool paired, float rate)
 		{
-			reference = finish ? windows.finish : windows.light;
-			if (paired && hits > 1) {
-				relativeSpeed = rate;
-				// Single contacts in a paired series keep full damage. Deduct them
-				// from the cycle budget at the measured speed (tools/attack_windows.py).
-				const float correction = windows.pairedBudget - windows.singleCost * rate;
-				if (correction > 0.f)
-					reference /= correction;
+			if (paired && windows.pairedBase > 0.f) {
+				// The longer final recovery was already counted in the full cycle.
+				// Repricing individual steps here would undo combo progression.
+				pairedBase = windows.pairedBase;
+				relativeSpeed = std::isfinite(rate) && rate > 0.f ? rate : 1.f;
+			} else {
+				reference = finish ? windows.finish : windows.light;
 			}
 		}
 
@@ -72,6 +79,8 @@ namespace AttackDamage
 
 		float Share() const
 		{
+			if (pairedBase > 0.f)
+				return pairedBase / (relativeSpeed * static_cast<float>(std::max(1u, hits)));
 			if (hits < 2)
 				return 1.0f;
 			const float ratio = reference > 0.f && relativeSpeed > 0.f ? window / (reference * relativeSpeed) : 1.f;
@@ -82,6 +91,16 @@ namespace AttackDamage
 	inline float Power(float quick, float full, float fraction)
 	{
 		return std::lerp(quick, full, std::clamp(fraction, 0.0f, 1.0f));
+	}
+
+	// Replace one multiplication only if that specific perk actually ran.
+	// Preview uses a neutral target and no combo, contact or resistance data.
+	inline float BoundPreview(float before, float after, float applied, float target)
+	{
+		if (before == after || applied <= 0.f || !std::isfinite(before) ||
+			std::abs(after - before * applied) > .00001f * std::max(1.f, std::abs(after)))
+			return after;
+		return before * target;
 	}
 
 	struct Strike

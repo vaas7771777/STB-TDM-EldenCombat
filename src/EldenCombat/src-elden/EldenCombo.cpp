@@ -1153,6 +1153,11 @@ namespace EldenCombo
 #ifdef TSW_STB_PORT
 			if (!g_charge.released && time >= set->chargeFrom[i])
 				g_charge.heldInWindow = true;
+			// Publish the live fraction for the bound-weapon preview. A release
+			// uses this same sample, then StopCharge freezes it until the hit.
+			const float span = set->chargeTo[i] - set->chargeFrom[i];
+			g_charge.fraction = g_charge.heldInWindow && span > 0.0f ?
+			    std::clamp((time - set->chargeFrom[i]) / span, 0.0f, 1.0f) : 0.0f;
 			// An early tap can first become visible after the whole window (late clip
 			// load). Do not replay an attack that has already reached its strike.
 			if (time >= set->chargeTo[i] && g_charge.released && !g_charge.heldInWindow) {
@@ -1180,9 +1185,6 @@ namespace EldenCombo
 			// ПКМ отпущена: в окне — сразу быстрая, раньше окна — в его начале (как EC)
 #ifdef TSW_STB_PORT
 			if (time >= set->chargeFrom[i] && g_charge.released) {
-				const float span = set->chargeTo[i] - set->chargeFrom[i];
-				g_charge.fraction = g_charge.heldInWindow && span > 0.0f ?
-				    std::clamp((time - set->chargeFrom[i]) / span, 0.0f, 1.0f) : 0.0f;
 				if (g_settings.log && !g_charge.heldInWindow)
 					REX::INFO("заряд STB: короткое нажатие, шаг {} без заряда", g_charge.step);
 #else
