@@ -1,5 +1,7 @@
 #pragma once
 
+#include "BackhandGrip.h"
+
 #include <span>
 
 namespace STBWeaponSets
@@ -16,6 +18,24 @@ namespace STBWeaponSets
 	};
 
 	inline const RE::BGSKeyword* backhand{};
+
+	inline BackhandGrip::Loadout Hands(RE::PlayerCharacter* player)
+	{
+		using Type = RE::WEAPON_TYPE;
+		using Hand = BackhandGrip::Hand;
+		const auto equipped = [player](bool left) {
+			const auto object = player->GetEquippedObject(left);
+			const auto weapon = object ? object->As<RE::TESObjectWEAP>() : nullptr;
+			const auto type = weapon ? weapon->GetWeaponType() : Type::kHandToHandMelee;
+			if (type < Type::kOneHandSword || type > Type::kOneHandMace)
+				return Hand::Other;
+			const bool reverse = backhand && weapon->HasKeyword(backhand);
+			if (type == Type::kOneHandDagger)
+				return reverse ? Hand::Tanto : Hand::Dagger;
+			return reverse ? Hand::Backhand : Hand::Ordinary;
+		};
+		return { equipped(false), equipped(true) };
+	}
 
 	inline RE::BGSKeyword* Bind(RE::TESDataHandler* forms, RE::FormID id, const char* editorID,
 		RE::WEAPON_TYPE type, std::span<const RE::FormID> weapons)

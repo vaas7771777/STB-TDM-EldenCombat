@@ -6,19 +6,31 @@
 
 namespace BackhandGrip
 {
-	enum class Hand { Other, Ordinary, Backhand };
+	enum class Hand { Other, Ordinary, Backhand, Dagger, Tanto };
+
+	inline bool Reversed(Hand hand)
+	{
+		return hand == Hand::Backhand || hand == Hand::Tanto;
+	}
 
 	struct Loadout
 	{
 		Hand right;
 		Hand left;
 
+		bool DaggerPower() const
+		{
+			return (right == Hand::Tanto && left == Hand::Dagger) ||
+				(right == Hand::Dagger && left == Hand::Tanto);
+		}
+
 		// In a mixed pair either hand may initiate a normal attack. Keep the
 		// blade forward between attacks instead of anticipating the next input.
 		bool AtRest() const
 		{
-			return (right == Hand::Backhand || left == Hand::Backhand) &&
-				right != Hand::Ordinary && left != Hand::Ordinary;
+			if (right == Hand::Other)
+				return Reversed(left);
+			return Reversed(right) && (left == Hand::Other || Reversed(left));
 		}
 	};
 
@@ -49,14 +61,16 @@ namespace BackhandGrip
 			newest = elapsed;
 			// Prefer the actual OAR replacement. If the graph only exposes the
 			// vanilla file name, use the same hand conditions as the OAR sets.
-			if (Contains(binding, "OpenAnimationReplacer")) {
+			if (hands.DaggerPower() && (Contains(file, "Power") || Contains(file, "Heavy"))) {
+				reverse = false;
+			} else if (Contains(binding, "OpenAnimationReplacer")) {
 				reverse = Contains(binding, "DLC BackhandBlade ");
 			} else if (Contains(file, "DW1HM1HM_PowerAttack") || Contains(file, "1HMLeftHand_AttackForwardSprint")) {
-				reverse = hands.right == Hand::Backhand && hands.left == Hand::Backhand;
+				reverse = Reversed(hands.right) && Reversed(hands.left);
 			} else if (Contains(file, "DW") && Contains(file, "_AttackRight")) {
-				reverse = hands.left == Hand::Backhand;
+				reverse = Reversed(hands.left);
 			} else {
-				reverse = hands.right == Hand::Backhand && (Contains(file.substr(0, 4), "1HM_") || Contains(file, "JumpAttack"));
+				reverse = Reversed(hands.right) && (Contains(file.substr(0, 4), "1HM_") || Contains(file, "JumpAttack"));
 			}
 		}
 	};

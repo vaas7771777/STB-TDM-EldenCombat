@@ -1,0 +1,56 @@
+{
+  "name": "Tanto and dagger - power sprint and jump",
+  "description": "Keep the dagger power attack through sprint, jump and landing when a tanto is paired with an ordinary dagger.",
+  "priority": 93900940,
+  "triggersFromAnnotationsOnly": true,
+  "ignoreDontConvertAnnotationsToTriggersFlag": true,
+  "conditions": [
+    {
+      "condition": "IsActorBase",
+      "requiredVersion": "1.0.0.0",
+      "Actor base": {
+        "pluginName": "Skyrim.esm",
+        "formID": "7"
+      }
+    },
+    {
+      "condition": "IsEquippedType",
+      "requiredVersion": "1.0.0.0",
+      "Type": {
+        "value": 2.0
+      },
+      "Left hand": false
+    },
+    {
+      "condition": "IsEquippedHasKeyword",
+      "requiredVersion": "1.0.0.0",
+      "Keyword": {
+        "form": {
+          "pluginName": "STB_EldenDLC.esp",
+          "formID": "804"
+        }
+      },
+      "Left hand": false
+    },
+    {
+      "condition": "IsEquippedType",
+      "requiredVersion": "1.0.0.0",
+      "Type": {
+        "value": 2.0
+      },
+      "Left hand": true
+    },
+    {
+      "condition": "IsEquippedHasKeyword",
+      "requiredVersion": "1.0.0.0",
+      "negated": true,
+      "Keyword": {
+        "form": {
+          "pluginName": "STB_EldenDLC.esp",
+          "formID": "804"
+        }
+      },
+      "Left hand": true
+    }
+  ]
+}

@@ -9,6 +9,7 @@
 #undef ERROR
 #ifdef TSW_STB_PORT
 #	include "Spellsword.h"
+#	include "STBWeaponSets.h"
 #endif
 
 namespace EldenCombo
@@ -421,6 +422,10 @@ namespace EldenCombo
 				for (const auto& [keyword, name] : g_keywords) {
 					if (weapon->HasKeyword(keyword)) {
 #ifdef TSW_STB_PORT
+						// OAR uses the ordinary dagger's heavy clips for a tanto + dagger.
+						// Fall through to [Weapons] for the same charge windows and damage.
+						if (a_kind == Kind::kHeavy && keyword == STBWeaponSets::backhand && STBWeaponSets::Hands(a_player).DaggerPower())
+							break;
 						if (name == "katana" && type == 5) {
 							return "katana_2h";
 						}

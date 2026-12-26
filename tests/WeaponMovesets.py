@@ -16,6 +16,8 @@ LONG, TANTO, TEST_BLADE = (1, "809"), (2, "804"), (1, "804")
 
 
 def matches(rule, hands, values, player=True):
+    if rule.get("negated"):
+        return not matches({**rule, "negated": False}, hands, values, player)
     kind = rule["condition"]
     if kind == "OR":
         return any(matches(c, hands, values, player) for c in rule["Conditions"])
@@ -77,6 +79,33 @@ def check():
             for clip in clips:
                 winner = wins(clip, hands, values)
                 assert winner == path, (hands, clip, path, winner)
+                checked += 1
+    # Compare both hand orders to two ordinary daggers, including charged
+    # steps, all five directions, sprint and both jump landing variants.
+    root = OAR / "STB Elden Combat"
+    mixed = root / "Dagger Mixed Tanto Power"
+    special = set(configs[mixed][1])
+    assert len(special) == 4
+    for path in mixed.rglob("*.hkx"):
+        assert path.read_bytes() == (root / "Dagger" / path.relative_to(mixed)).read_bytes()
+    powers = {clip for clip in configs[root / "Dagger"][1]
+              if clip.startswith("1hm_attackpower") or "heavy" in clip}
+    assert len(powers) == 9 and special <= powers
+    for step in (1, 2):
+        for charge in (0, 1):
+            values = {**dict.fromkeys(STEPS.values(), 1), "916": step, "91B": charge}
+            for clip in powers:
+                plain = wins(clip, (DAGGER, DAGGER), values)
+                assert plain.name == ("Dagger" if clip in special or (step == 1 and not charge)
+                                      else f"Dagger Heavy{step}" + (" Charge" if charge else ""))
+                for hands in ((TANTO, DAGGER), (DAGGER, TANTO)):
+                    expected = mixed if hands[0] == TANTO and clip in special else plain
+                    assert wins(clip, hands, values) == expected, (hands, clip, values)
+                for hands in ((TANTO, EMPTY), (TANTO, TANTO), (TANTO, SWORD), (TEST_BLADE, DAGGER)):
+                    assert wins(clip, hands, values).name.startswith("DLC BackhandBlade "), (hands, clip)
+                checked += 7
+            for clip in ("1hm_attackright.hkx", "1hm_attackforwardsprint.hkx", "tsw/jumpattacklight.hkx"):
+                assert wins(clip, (TANTO, DAGGER), values).name.startswith("DLC BackhandBlade ")
                 checked += 1
     print(f"Verified {checked} OAR clip selections including the original test blade.")
 

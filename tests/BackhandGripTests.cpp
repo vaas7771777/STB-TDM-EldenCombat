@@ -15,6 +15,19 @@ int main(int argc, char** argv)
 	constexpr Loadout both{ Backhand, Backhand };
 	constexpr Loadout solo{ Backhand, Other };
 	assert(!right.AtRest() && !left.AtRest() && solo.AtRest() && both.AtRest());
+	constexpr Loadout tantoRight{ Tanto, Dagger };
+	constexpr Loadout tantoLeft{ Dagger, Tanto };
+	for (auto hands : { tantoRight, tantoLeft }) {
+		assert(hands.DaggerPower() && !hands.AtRest());
+		Frame attack{ hands };
+		attack.Consider("1HM_AttackPower.hkx", "OpenAnimationReplacer/Dagger Heavy2 Charge/1HM_AttackPower.hkx", .4f);
+		assert(!attack.reverse);
+		attack.Consider("1HM_AttackPower.hkx", "", .1f);
+		assert(!attack.reverse);
+	}
+	for (auto hands : { Loadout{ Tanto, Tanto }, Loadout{ Tanto, Other }, Loadout{ Tanto, Ordinary },
+		Loadout{ Backhand, Dagger }, Loadout{ Dagger, Dagger } })
+		assert(!hands.DaggerPower());
 
 	// The same vanilla slot is used by two tantos and by a tanto + dagger.
 	constexpr auto pair = "Animations\\DW1HM1HM_PowerAttack.hkx";
@@ -57,6 +70,12 @@ int main(int argc, char** argv)
 		const auto binding = path.generic_string();
 		const bool isLeft = action.starts_with("DLC BackhandBlade Left");
 		const bool paired = slot == "DW1HM1HM_PowerAttack.hkx" || slot == "1HMLeftHand_AttackForwardSprint.hkx";
+		const bool power = slot.starts_with("1HM_AttackPower") || slot.find("Heavy") != std::string::npos;
+		for (auto hands : { tantoRight, tantoLeft }) {
+			Frame mixed{ hands };
+			mixed.Consider(slot, "", 0.f);
+			assert(mixed.reverse == (!power && !paired && (isLeft ? hands.left : hands.right) == Tanto));
+		}
 		for (auto hands : { right, left, both }) {
 			Frame fallback{ hands };
 			fallback.Consider(slot, "", 0.f);

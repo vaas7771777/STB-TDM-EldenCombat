@@ -6,19 +6,9 @@
 
 namespace BackhandScabbard
 {
-	inline BackhandGrip::Hand Equipped(RE::PlayerCharacter* player, bool left)
-	{
-		const auto object = player->GetEquippedObject(left);
-		const auto weapon = object ? object->As<RE::TESObjectWEAP>() : nullptr;
-		using Type = RE::WEAPON_TYPE;
-		if (!weapon || weapon->GetWeaponType() < Type::kOneHandSword || weapon->GetWeaponType() > Type::kOneHandMace)
-			return BackhandGrip::Hand::Other;
-		return weapon->HasKeyword(STBWeaponSets::backhand) ? BackhandGrip::Hand::Backhand : BackhandGrip::Hand::Ordinary;
-	}
-
 	inline bool ReverseTanto(RE::PlayerCharacter* player)
 	{
-		BackhandGrip::Frame frame{ { Equipped(player, false), Equipped(player, true) } };
+		BackhandGrip::Frame frame{ STBWeaponSets::Hands(player) };
 		RE::BSTSmartPointer<RE::BSAnimationGraphManager> manager;
 		if (!player->GetAnimationGraphManager(manager) || !manager)
 			return frame.reverse;
