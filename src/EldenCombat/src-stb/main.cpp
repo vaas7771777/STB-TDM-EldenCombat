@@ -639,42 +639,62 @@ namespace
 			const bool sprint = twoHanded && player->IsAttacking() && IsSprintAttack(event);
 			const bool dual = event.find("DualWield") != std::string_view::npos;
 			const bool lightSprint = AttackSpeed::LightSprint(AttackSpeed::SourceEvent(event));
-			const bool pair = (dual || lightSprint) && EldenCombo::PairedType(player) >= 0;
-			const bool capLeft = Left && pair && dual;
-			bool removeBonus = false;
+			const int pairType = dual || lightSprint ? EldenCombo::PairedType(player) : -1;
+			AttackSpeed::Pair pair{};
 			using Flag = RE::AttackData::AttackFlag;
-			if (pair && g_actorTypeNPC && attack && !attack->data.flags.any(Flag::kBashAttack)) {
+			if (pairType >= 0 && g_actorTypeNPC && attack && !attack->data.flags.any(Flag::kBashAttack)) {
 				const auto race = player->GetRace();
-				removeBonus = AttackSpeed::Pair{ event, race && race->HasKeyword(g_actorTypeNPC), player->IsSneaking(),
-				    attack->data.flags.any(Flag::kPowerAttack), EldenControls::JumpAttacking() }.RemoveBonus();
+				pair = { event, race && race->HasKeyword(g_actorTypeNPC), player->IsSneaking(),
+				    attack->data.flags.any(Flag::kPowerAttack), EldenControls::JumpAttacking() };
 			}
 			// Замер STB при скорости 1: канал двуручного / скорость записи = 1,17.
 			// Клипы TSWElden рассчитаны на ×1,5 от записи в обычном ударе и ×1 со спринта.
 			constexpr float stbTwoHandedBase = 1.17f;
 			const float clipReference = twoHanded ? (sprint ? 1.0f : reference[type] * 1.5f) / stbTwoHandedBase : reference[type];
-			const float adjusted = AttackSpeed::Playback(speed * clipReference / record, removeBonus, capLeft, reference[type]);
-			if (!Left && type >= 1 && type <= 4) {
-				// Правый канал уже без прибавки STB. Повторное деление занизило бы урон всей серии.
-				StrikeTiming::soloRate.store(adjusted);
-			}
+			const float base = speed * clipReference / record;
+			AttackSpeed::Rates rates{ base, base };
 			std::string_view mode;
-			if (removeBonus && lightSprint)
-				mode = " (парный спринт, без ×1.30 STB)";
-			else if (removeBonus)
-				mode = capLeft ? " (парная серия, без ×1.30 STB, с потолком)" : " (парная серия, без ×1.30 STB)";
-			else if (capLeft)
+			if (pair.Light()) {
+				const auto name = EldenCombo::PairedMoveset();
+				const auto windows = name ? AttackDamage::Find(*name) : nullptr;
+				auto timing = windows ? windows->timing : AttackSpeed::PairTiming{};
+				float average = record;
+				float leftReference = reference[type];
+				// STB усредняет обе руки. Смешанные HKX записаны под тип левой
+				// руки в серии и под единичный множитель в спринте.
+				const auto other = player->GetEquippedObject(!Left);
+				const auto weapon = other ? other->As<RE::TESObjectWEAP>() : nullptr;
+				const int otherType = EldenCombo::WeaponType(weapon);
+				if (weapon && otherType >= 1 && otherType <= 4) {
+					const float otherSpeed = weapon->GetSpeed();
+					if (std::isfinite(otherSpeed) && otherSpeed > 0.01f)
+						average = (record + otherSpeed) * 0.5f;
+					if (type != otherType) {
+						leftReference = reference[Left ? type : otherType];
+						timing.sprint = 1.f / leftReference;
+					}
+				}
+				rates = AttackSpeed::LightPairRates(speed, average, leftReference, timing, lightSprint, pair.RemoveBonus());
+				mode = lightSprint ? " (парный спринт)" : " (парная серия)";
+			} else if (Left && pairType >= 0 && dual) {
+				// Силовые и прыжки сохраняют прежнюю обработку левого канала.
+				rates.playback = std::min(base * 0.72f, reference[type] * 0.82f);
 				mode = " (парная атака, ×0.72 с потолком)";
-			else if (twoHanded)
+			} else if (twoHanded) {
 				mode = sprint ? " (двуручный, спринт)" : " (двуручный, темп TSW)";
+			}
+			if (!Left && type >= 1 && type <= 4)
+				StrikeTiming::soloRate.store(rates.baseline);
 			static thread_local RE::FormID lastWeapon = 0;
 			static thread_local std::string_view lastMode;
 			if (lastWeapon != a_weapon->GetFormID() || lastMode != mode) {
-				REX::INFO("темп STB: {:08X}, {} рука, скорость записи {:.3f}, канал {:.3f} -> {:.3f}{}",
-				    a_weapon->GetFormID(), Left ? "левая" : "правая", record, speed, adjusted, mode);
+				REX::INFO("темп STB: {:08X}, {} рука, скорость записи {:.3f}, канал {:.3f} -> {:.3f}{}{}, база {:.3f}",
+				    a_weapon->GetFormID(), Left ? "левая" : "правая", record, speed, rates.playback, mode,
+				    pair.RemoveBonus() ? " без ×1.30 STB" : "", rates.baseline);
 				lastWeapon = a_weapon->GetFormID();
 				lastMode = mode;
 			}
-			return adjusted;
+			return rates.playback;
 		}
 
 		static void Install(std::uint64_t a_function)

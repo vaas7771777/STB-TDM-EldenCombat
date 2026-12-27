@@ -53,7 +53,7 @@ namespace
 			return total / time;
 		};
 		const float baseline = dps(solo, false, 1.f, kDefaultPairedDamage);
-		for (float rate : { .72f, .82f, 1.f, 1.30f }) {
+		for (float rate : { .72f, .82f, 1.f, 1.30f, w->timing.series }) {
 			Near(dps(paired, true, rate, 1.f), baseline, "PairedDamage=1 restores previous DPS");
 			Near(dps(paired, true, rate, kDefaultPairedDamage), baseline * 1.20f, name);
 		}
@@ -61,7 +61,7 @@ namespace
 
 	void PairedSpeed()
 	{
-		using AttackSpeed::Playback;
+		using AttackSpeed::LightPairRates;
 		// The engine switches from the race's sprint record to EC's private copy,
 		// then to a numbered DualWield step. The STB channel is fresh on every call.
 		for (const auto event : { "attackStartSprintLeftHand", "attackStartSprintLeftHand_TSWElden",
@@ -70,8 +70,8 @@ namespace
 			Check(pair.RemoveBonus(), event);
 			for (const float solo : { .75f, 1.f, 1.322f, 2.479f }) {
 				const float boosted = solo * 1.3f;
-				Near(Playback(boosted, pair.RemoveBonus(), false, 1.f), solo, "keep independent speed effects");
-				Near(Playback(boosted, false, false, 1.f), boosted, "single weapon or unsupported pair");
+				Near(LightPairRates(boosted, 1.f, 1.f, {}, false, pair.RemoveBonus()).playback, solo, "keep independent speed effects");
+				Near(LightPairRates(boosted, 1.f, 1.f, {}, true, false).playback, boosted, "no double division in stealth");
 			}
 			pair.sneaking = true;
 			Check(!pair.RemoveBonus(), "no STB bonus in stealth");
@@ -88,12 +88,8 @@ namespace
 		for (const auto event : { "", "attackStart", "attackStartLeftHand", "attackPowerStartDualWield",
 		         "attackPowerStart_SprintLeftHand_TSWElden", "attackPowerStart_2HMSprint", "attackStartSprintOther" })
 			Check(!AttackSpeed::Pair{ event, true, false, false, false }.RemoveBonus(), event);
-		Near(Playback(1.3f, true, true, 1.f), .72f, "remove before left-hand limit");
-		Near(Playback(1.719f, true, true, 1.f), .82f, "keep existing left-hand ceiling");
-		Near(Playback(1.f, false, true, 1.f), .72f, "unchanged non-light DualWield channel");
-
 		// Longsword trace. The corrected right channel is also the solo reference.
-		const float right = Playback(1.719f, true, false, 1.f);
+		const float right = LightPairRates(1.719f, 1.f, 1.f, {}, false, true).playback;
 		Near(right, 1.3223077f, "recorded dual speed without intrinsic bonus");
 		const auto w = Find("erdlc_lightgreatsword1h");
 		Check(w != nullptr, "longsword windows");
@@ -103,6 +99,55 @@ namespace
 		const float step = ComboStep(1.f, true, false, kDefaultPairedDamage);
 		Near(Strike{ step, 1.f, after }.Scale() * 2.f, w->pairedBase * 1.20f, "full paired damage after speed correction");
 		Near(after.Share() * right, before.Share() * 1.719f, "same ideal DPS at lower stamina use per second");
+	}
+
+	void PairedClock(std::string_view name, float reference, float ground, float run, float groundFrames, float runFrames)
+	{
+		const auto w = Find(name);
+		Check(w && w->pairedBase > 0.f, name);
+		// Rust/Bevy cancel_left is in 30 fps action frames. A buff applies
+		// equally on both clips. Neither channel should hit a fixed ceiling.
+		for (float buff : { .7f, 1.f, 1.28f, 2.4f }) {
+			const auto series = AttackSpeed::LightPairRates(1.30f * buff, 1.f, reference, w->timing, false, true);
+			const auto sprint = AttackSpeed::LightPairRates(1.30f * buff, 1.f, reference, w->timing, true, true);
+			Near(ground / series.playback * buff, groundFrames / 30.f, name);
+			Near(run / sprint.playback * buff, runFrames / 30.f, name);
+			Near(series.playback / series.baseline, w->timing.series, "use the pre-correction baseline for damage");
+			Near(series.baseline, sprint.baseline, "sprint to standing");
+		}
+	}
+
+	void LightSprint()
+	{
+		for (const auto& w : references) {
+			for (bool paired : { false, true }) {
+				if (paired && w.pairedBase == 0.f)
+					continue;
+				for (float weight : { .25f, 1.f, 1.35f }) {
+					const float step = ComboStep(weight, paired, false, kDefaultPairedDamage);
+					const float expected = step * (paired ? w.pairedBase / w.timing.series : w.firstLight);
+					for (unsigned hits = 1; hits <= 4; ++hits) {
+						Cycle sprint{ hits, w.sprint[0] * .7f };
+						sprint.Sprint(w, false, paired, step);
+						const float total = std::max(hits == 1 ? 1.f : .7f, expected);
+						const Strike strike{ 1.f, 1.f, sprint };
+						Near(strike.Scale() * hits, total, "sprint minimum per press, not per hit");
+						Near(strike.WaveScale(1.f), total, "same minimum on a single magic wave");
+						Cycle heavy{ hits, w.sprint[1] };
+						heavy.Sprint(w, true, paired, step);
+						Near(heavy.Share() * hits, 1.f, "sprint power independent of first step");
+					}
+				}
+			}
+		}
+		const auto w = Find("erdlc_lightgreatsword1h");
+		Check(w != nullptr, "longsword sprint");
+		Cycle sprint{ 2, 1.03333f };
+		sprint.Sprint(*w, false, true, kDefaultPairedDamage);
+		Near(sprint.Share() * 45.f, 34.24599f, "paired iron longsword at base damage 45");
+		Cycle solo{ 2, .73333f };
+		solo.Sprint(*w, false, false, 1.f);
+		Near(solo.Share() * 2.f, 1.f, "single longsword gets Light1, not Paired1");
 	}
 
 	void BoundWeapons()
@@ -154,6 +199,18 @@ namespace
 int main()
 {
 	PairedSpeed();
+	PairedClock("dagger", 1.3f, 1.88067f, 1.1f, 31.f, 33.f);
+	PairedClock("sword", 1.f, .93333f, 1.53333f, 20.f, 46.f);
+	PairedClock("waraxe", .9f, 1.18222f, 1.18519f, 38.f, 48.f);
+	PairedClock("mace", .8f, 1.18222f, 1.33333f, 38.f, 48.f);
+	PairedClock("katana", 1.f, 1.30667f, 1.2f, 28.f, 36.f);
+	PairedClock("spear", 1.f, 1.07333f, 1.f, 23.f, 30.f);
+	PairedClock("curvedsword", 1.f, 1.02667f, 1.4f, 22.f, 42.f);
+	PairedClock("erdlc_greatkatana1h", 1.f, 1.43333f, 1.5f, 43.f, 45.f);
+	PairedClock("erdlc_lightgreatsword1h", 1.f, 1.f, 1.03333f, 30.f, 31.f);
+	const auto tanto = Find("erdlc_backhandblade");
+	Check(tanto && tanto->timing.series == 1.f && tanto->timing.sprint == 1.f, "keep authored backhand timing");
+	LightSprint();
 	BoundWeapons();
 	Near(ComboStep(1.15f, true, false, kDefaultPairedDamage), 1.38f, "paired fourth step");
 	Near(ComboStep(.7f, true, false, kDefaultPairedDamage), .84f, "custom paired weight");

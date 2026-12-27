@@ -61,8 +61,10 @@ namespace EldenCombo
 		bool finisher{};
 		bool sprint{};
 		std::uint64_t sequence{};
+		float firstStepScale{};  // нижняя граница урона обычного спринта учитывает настройку первого шага
 	};
 	DamageStep CurrentDamageStep(RE::PlayerCharacter* a_player, const RE::BGSAttackData* a_attack);
+	const std::string* PairedMoveset();
 	bool TraceEnabled();
 	void InstallDamageMenu();
 	void TrackAcceptedAttack(RE::PlayerCharacter* a_player);

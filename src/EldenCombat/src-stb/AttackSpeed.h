@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <string_view>
 
 namespace AttackSpeed
@@ -27,19 +26,35 @@ namespace AttackSpeed
 		bool power;
 		bool jump;
 
-		// STB 3.2.12 boosts both channels. A light jump reuses attackStartDualWield.
-		bool RemoveBonus() const
+		// The jump controller reuses attackStartDualWield.
+		bool Light() const
 		{
 			const auto source = SourceEvent(event);
-			return humanoid && !sneaking && !power && !jump &&
+			return humanoid && !power && !jump &&
 			       (source == "attackStartDualWield" || LightSprint(source));
 		}
+
+		bool RemoveBonus() const { return Light() && !sneaking; }
 	};
 
-	inline float Playback(float channel, bool removeBonus, bool capLeft, float reference)
+	struct Rates
 	{
-		const float rate = removeBonus ? channel / 1.30f : channel;
-		// Keep EC's existing left-hand limit on DualWield only, never on a sprint.
-		return capLeft ? std::min(rate * 0.72f, reference * 0.82f) : rate;
+		float playback;
+		float baseline;
+	};
+
+	struct PairTiming
+	{
+		float series{ 1.f };
+		float sprint{ 1.f };
+	};
+
+	inline Rates LightPairRates(float speed, float record, float leftReference, PairTiming timing, bool sprint, bool removeBonus)
+	{
+		// STB averages the weapons before applying the intrinsic bonus. Preserve
+		// other effects and use the same weapon timing regardless of graph channel.
+		const float rate = speed / record / (removeBonus ? 1.30f : 1.f);
+		const float baseline = rate * leftReference;
+		return { baseline * (sprint ? timing.sprint : timing.series), baseline };
 	}
 }

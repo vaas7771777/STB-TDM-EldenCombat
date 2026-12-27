@@ -11,7 +11,7 @@
 
 namespace StrikeTiming
 {
-	// Right-hand baseline without the built-in bonus to paired attacks.
+	// Before correcting the baked stretch, without the built-in STB bonus.
 	inline std::atomic<float> soloRate{};
 
 	struct Clip
@@ -91,12 +91,12 @@ namespace StrikeTiming
 			cycle.window = windows.landing[power];
 			cycle.reference = windows.jump[power];
 		} else if (step.sprint) {
-			cycle.reference = windows.sprint[power];
+			cycle.Sprint(windows, power, step.kind == EldenCombo::Kind::kPaired, step.firstStepScale);
 		} else if (power) {
 			cycle.Heavy(windows, step.step, EldenCombo::PairedType(player) >= 0, fraction, step.holdWindow);
 		} else {
-			// Measure the actual paired clip. The graph may use the uncapped
-			// right-hand channel even when the left-hand channel is capped.
+			// Use actual playback so restoring the standing clip's authored
+			// cadence does not also increase the paired series' DPS.
 			const float solo = soloRate.load();
 			const float rate = clip.speed > 0.01f && solo > 0.01f ? clip.speed / solo : 1.f;
 			cycle.Light(windows, step.finisher, step.kind == EldenCombo::Kind::kPaired, rate);
@@ -143,9 +143,9 @@ namespace StrikeTiming
 		const auto cycle = Measure(player, step, *windows, clip, power, jump, fraction);
 		last = { step.sequence, { step.scale, target, cycle } };
 		if (EldenCombo::TraceEnabled())
-			REX::INFO("EC strike {} {} #{}: step={:.3f} charge={:.0f}% power={:.3f} hits={} window={:.3f} solo={:.3f} pairBase={:.4f} rate={:.3f} perHit={:.4f}",
+			REX::INFO("EC strike {} {} #{}: step={:.3f} charge={:.0f}% power={:.3f} hits={} window={:.3f} solo={:.3f} pairBase={:.4f} rate={:.3f} perHit={:.4f} floor={:.4f}",
 				step.sequence, *step.moveset, step.step, step.scale, fraction * 100.f, target, cycle.hits,
-				cycle.window, cycle.reference, cycle.pairedBase, cycle.relativeSpeed, last.strike.Scale());
+				cycle.window, cycle.reference, cycle.pairedBase, cycle.relativeSpeed, last.strike.Scale(), cycle.minimumTotal);
 		return last.strike;
 	}
 }

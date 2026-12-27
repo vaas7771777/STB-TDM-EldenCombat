@@ -1565,6 +1565,14 @@ namespace EldenCombo
 #ifdef TSW_STB_PORT
 	bool TraceEnabled() { return g_traceOn; }
 
+	const std::string* PairedMoveset()
+	{
+		// Before the first contact the speed channels can run on a graph worker.
+		// Read immutable moveset names already published by the player update.
+		const auto step = g_attackDamage.load();
+		return step.kind == Kind::kPaired && step.moveset ? step.moveset : g_equippedSets[Index(Kind::kPaired)].load();
+	}
+
 	DamageStep CurrentDamageStep(RE::PlayerCharacter* a_player, const RE::BGSAttackData* a_attack)
 	{
 		if (!a_player || !a_attack || !g_settings.combo || a_attack->data.flags.any(RE::AttackData::AttackFlag::kBashAttack))
@@ -1573,11 +1581,24 @@ namespace EldenCombo
 		const std::string_view event = a_attack->event.c_str() ? a_attack->event.c_str() : "";
 		const bool sprint = event.find("Sprint") != std::string_view::npos;
 		// Прыжок и спринт не продвигают серию. У спринта EC заменяет текущую ATKD своей копией.
-		if (sprint || EldenControls::JumpAttacking()) {
-			const auto kind = KindOf(a_player, event, a_attack->data.flags.any(RE::AttackData::AttackFlag::kPowerAttack), sprint);
+		const bool jump = EldenControls::JumpAttacking();
+		if (sprint || jump) {
+			const bool power = a_attack->data.flags.any(RE::AttackData::AttackFlag::kPowerAttack);
+			// A paired sprint normally starts on the left. The engine can also
+			// pass the right sprint record for a contact from the same attack.
+			const bool pairedRun = sprint && !jump && !power &&
+			    AttackSpeed::LightSprint(AttackSpeed::SourceEvent(event)) && BothPaired(a_player);
+			const auto kind = pairedRun ? Kind::kPaired : KindOf(a_player, event, power, sprint);
 			const auto found = g_damageSteps.find(ClassOf(a_player, kind));
-			if (found != g_damageSteps.end())
-				return { a_attack, &found->first, 1.0f, 0.0f, 0, kind, false, sprint, g_sequence.load() };
+			if (found != g_damageSteps.end()) {
+				float first = 0.f;
+				if (sprint && !power && !jump) {
+					const bool paired = kind == Kind::kPaired;
+					const auto weight = found->second.step[Index(paired ? Kind::kPaired : Kind::kLight)][1].load();
+					first = AttackDamage::ComboStep(weight, paired, false, g_pairedDamage);
+				}
+				return { a_attack, &found->first, 1.0f, 0.0f, 0, kind, false, sprint, g_sequence.load(), first };
+			}
 			return {};
 		}
 		// Precision может передать другую ATKD для левого клинка, включая силовые двумя руками.

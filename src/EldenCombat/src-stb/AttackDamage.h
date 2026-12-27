@@ -1,5 +1,7 @@
 #pragma once
 
+#include "AttackSpeed.h"
+
 #include <algorithm>
 #include <cmath>
 #include <string_view>
@@ -12,7 +14,8 @@ namespace AttackDamage
 		float light, finish;
 		float quick[2], charged[2], sprint[2], jump[2], landing[2];
 		float multiCharged[2], dualMultiCharged[2];
-		float pairedBase;
+		float pairedBase, firstLight;
+		AttackSpeed::PairTiming timing;
 	};
 
 	inline constexpr Windows references[]{
@@ -47,6 +50,19 @@ namespace AttackDamage
 		float relativeSpeed{ 1.0f };
 		unsigned swings{ 1 };
 		float pairedBase{};
+		float minimumTotal{};
+
+		void Sprint(const Windows& windows, bool power, bool paired, float firstStep)
+		{
+			reference = windows.sprint[power];
+			if (power)
+				return;
+			// Compare the whole button press, even if the two clips have different
+			// hit counts. Keep a stronger sprint and never advance the combo here.
+			const float first = paired && windows.pairedBase > 0.f ?
+				windows.pairedBase / windows.timing.series : windows.firstLight;
+			minimumTotal = firstStep * first;
+		}
 
 		void Light(const Windows& windows, bool finish, bool paired, float rate)
 		{
@@ -84,10 +100,9 @@ namespace AttackDamage
 		{
 			if (pairedBase > 0.f)
 				return pairedBase / (relativeSpeed * static_cast<float>(std::max(1u, hits)));
-			if (hits < 2)
-				return 1.0f;
-			const float ratio = reference > 0.f && relativeSpeed > 0.f ? window / (reference * relativeSpeed) : 1.f;
-			return (std::isfinite(ratio) && ratio > 0.0f ? ratio : 1.0f) / static_cast<float>(hits);
+			const float ratio = hits > 1 && reference > 0.f && relativeSpeed > 0.f ? window / (reference * relativeSpeed) : 1.f;
+			const float total = std::isfinite(ratio) && ratio > 0.f ? ratio : 1.f;
+			return std::max(total, minimumTotal) / static_cast<float>(std::max(1u, hits));
 		}
 	};
 
