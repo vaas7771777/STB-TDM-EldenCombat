@@ -1,0 +1,249 @@
+"""Second pass for coupled two-handed retargets, including directional HKX variants."""
+import argparse
+from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
+import json
+from pathlib import Path
+import sys
+
+import numpy as np
+
+from hkx_reader import Clip
+from hkx_profiles import sources, winner
+from retarget_scan import ARM, TWIST, CHEST, bend_report, u, ER
+import elden_retarget_all as a
+
+EC = u.MODS/'Elden Combat'
+PROFILES = Path(u.__file__).with_name('elden_grip_profiles.json')
+PLACEMENT = ARM + CHEST + [35, 36]
+EDIT = sorted(PLACEMENT + TWIST + u.FINGERS)
+
+
+def body_envelope():
+    """Cover both BodySlide endpoints plus the larger vanilla pectoral and head sections."""
+    body = u.ube_body()
+    body.extend([
+        u.ellipsoid('upper chest', 'NPC Spine2 [Spn2]', (0, -2.3, 99), (14.2, 12.6, 12.0)),
+        u.ellipsoid('waist', 'NPC Spine1 [Spn1]', (0, -.5, 83), (11.7, 10.6, 11.5)),
+        u.ellipsoid('head', 'NPC Head [Head]', (0, 2.2, 120), (7.4, 9.5, 11.8)),
+    ])
+    for side in (-1, 1):
+        body.append(u.ellipsoid('upper chest', 'NPC Spine2 [Spn2]', (side*8.6, 2.5, 100), (5.0, 6.7, 8.6)))
+    return body
+
+
+class CoupledSolver(u.RetargetSolver):
+    def residuals(self, ids, delta, neighbor=None):
+        error = super().residuals(ids, delta, neighbor)
+        # Weapon-local log rotation. X/Z change the blade direction, Y rolls the grip.
+        error[..., 3:6] *= self.direction_weight[ids, None, :]
+        if self.release is not None:
+            _, q = self.fk(ids, delta)
+            hand = q[..., self.mapping[u.ARMS['L'][-1]], :]
+            offset = u.qlog(ER.qmul(ER.qinv(self.hand_rot[ids, None]), hand))
+            constraint = self.release[ids, None, None]*offset/np.radians(4)
+            error = np.concatenate((error, constraint), axis=-1)
+        return error
+
+    def segments(self, ids, p, q):
+        starts, ends, radii = super().segments(ids, p, q)
+        # Start the upper-arm test closer to the shoulder. Keep its attached cap exempt.
+        for i in (0, self.per_arm):
+            starts[..., i+1, :] -= .24*(ends[..., i+1, :] - starts[..., i+1, :])
+            radii[i+1:i+5] += [.8, .75, .55, .4]
+        return starts, ends, radii
+
+
+def continuous_twists(rot):
+    """Unwrap first. Multiplying principal angles by 0.5 creates a 180 degree jump at +/-pi."""
+    from gen_ec_anims import ARM_TWIST, FOREARM_TWIST1, FOREARM_TWIST2, UPPERARM_TWIST1
+    rest = ER.S_REF
+    for _, upper, fore, hand, ut1, ut2, ft1, ft2 in ARM_TWIST:
+        upper, fore, hand, ut1, ut2, ft1, ft2 = map(u.IDX.get, (upper, fore, hand, ut1, ut2, ft1, ft2))
+        for bone, end, twists in ((hand, hand, [(ft1, FOREARM_TWIST1), (ft2, FOREARM_TWIST2)]),
+                                  (upper, fore, [(ut1, UPPERARM_TWIST1), (ut2, 0.)])):
+            axis = u.unit(rest[end, :3])
+            local = axis if bone == hand else ER.qrot(rest[upper, 4:8], axis)
+            delta = ER.qmul(rot[:, bone], ER.qinv(rest[bone, 4:8]))
+            angle = np.unwrap(2*np.arctan2(delta[:, :3] @ local, delta[:, 3]))
+            angle -= np.round(np.median(angle)/(2*np.pi))*(2*np.pi)
+            for target, scale in twists:
+                rot[:, target] = ER.qmul(u.qexp(angle[:, None]*scale*axis), rest[target, 4:8])
+
+
+def approach(rows, clip, lean, yaw):
+    """Bounded torso adjustment for a missed centre probe at the opening of a swing."""
+    if np.hypot(lean, yaw) > 5 or len(clip.times('HitFrame')) != 1:
+        raise ValueError('Expected a single strike and at most five degrees of correction')
+    start = next(t for t, tag in clip.events if tag.startswith('Collision_Add.'))
+    end = clip.times('HitFrame')[0]
+    time = np.arange(len(rows))*clip.dt
+
+    def smooth(x):
+        x = np.clip(x, 0, 1)
+        return x**3*(10+x*(-15+6*x))
+
+    amount = smooth((end+.046-time)/.134)*smooth((time-(start-.34))/.20)
+    if amount[0] or amount[-1]:
+        raise ValueError('Adjustment would change a clip boundary')
+    turn = u.qexp(np.radians(np.array([0, lean, yaw]))*amount[:, None]/len(CHEST))
+    q = u.unit(rows[:, :, 4:8].astype(float))
+    for bone in CHEST:
+        _, world = ER.fk(ER.S_PARENTS, rows[:, :, :3].astype(float), q)
+        parent = world[:, ER.S_PARENTS[bone]]
+        q[:, bone] = ER.qmul(ER.qmul(ER.qinv(parent), turn), world[:, bone])
+    out = rows[:, :, 4:8].copy()
+    out[:, CHEST] = q[:, CHEST]
+    return out
+
+
+def release_curve(span):
+    """Detect a hand sliding past the gripping hand and moving off the hilt."""
+    lateral = u.norm(span[:, :2])
+    index = np.arange(len(span))
+    falling = np.flatnonzero((lateral[:-1] < 15) & (lateral[1:] >= 15))
+    weight = np.zeros(len(span))
+    for frame in falling:
+        if np.min(np.abs(span[max(0, frame-1):frame+2, 2])) < 5:
+            weight = np.maximum(weight, np.exp(-.5*((index-frame)/4.)**2))
+    return weight
+
+
+def solve(action, rows, seed, profile, segments, iterations, clip):
+    source, ep, eq, alignment = a.aligned_source(action, rows, {})
+    pos = rows[:, :, :3].astype(float)
+    ref = u.unit(rows[:, :, 4:8].astype(float))
+    start = u.unit(seed[:, :, 4:8].astype(float))
+    raw = ref.copy()
+    raw[:, PLACEMENT] = u.legacy.soften_fast_rotations(source[:, PLACEMENT].copy())
+    raw[:, u.FINGERS] = start[:, u.FINGERS]
+    pole = action.category in ('Battleaxe', 'Warhammer', 'Kw Spear_2h')
+    grip = u.Grip(a.LIMITS[action.category], segments, allow_forward_grip=pole,
+                  allow_reverse_axis=pole, weapon_limb_checks=True)
+    profile = dict(profile, minimum_hand_spacing=13 if pole else 11.3)
+    span = ER.qrot(ER.qinv(eq[:, ER.E_IDX['R_Weapon']]),
+                   (ep[:, ER.E_IDX['L_Finger2']] + ep[:, ER.E_IDX['L_Finger22']]
+                    - ep[:, ER.E_IDX['R_Finger2']] - ep[:, ER.E_IDX['R_Finger22']])/2)*u.legacy.cal['motion_scale']
+    contact = np.clip((15-u.norm(span[:, :2]))/9, 0, 1)
+    contact = contact**2*(3-2*contact)
+    if pole:
+        axis = np.clip((abs(span[:, 2])-3)/6, 0, 1)
+        contact *= axis**2*(3-2*axis)
+    release = release_curve(span)
+    if release.any():
+        iterations = max(iterations, 22)
+        phase = np.clip((release-.48)/.44, 0., 1.)
+        contact *= 1-phase**2*(3-2*phase)
+    p, q = ER.fk(ER.S_PARENTS, pos, raw)
+    right = ER.qrot(ER.qinv(q[:, u.WEAPON]), u.legacy.center(p, 'R')-p[:, u.WEAPON])
+    target = np.zeros_like(right)
+    target[:, 1] = np.clip(right[:, 1]+span[:, 2], *grip.limits)
+    solver = CoupledSolver(pos, raw, start, grip, contact, target, body_envelope(), profile, clavicle_prior=.15)
+    solver.release = release if release.any() else None
+    solver.weapon_rot = ER.qmul(eq[:, ER.E_IDX['R_Weapon']], np.asarray(u.legacy.cal['offsets']['Weapon']))
+    # A previous fit can contain a badly twisted wrist as the supporting hand
+    # leaves the hilt. Never treat its orientation as the free-hand target.
+    solver.hand_rot = ER.qmul(eq[:, ER.E_IDX['L_Hand']], np.asarray(u.legacy.cal['offsets'][ER.S_NAMES[u.ARMS['L'][-1]]]))
+    weight = np.zeros(len(rows))
+    for when in clip.times('HitFrame'):
+        weight = np.maximum(weight, np.exp(-.5*((np.arange(len(rows))*clip.dt-when)/.10)**2))
+    solver.direction_weight = np.column_stack((4+6*weight, 2+weight, 4+6*weight))
+    solver.pose_smooth_sigma = 2.
+    solver.grip_sigma = .065
+    solver.grip_axis_sigma = .018
+    solver.body_margin[:] = .6
+    solver.limb_margin[:] = .55
+    solver.stay[:5] = np.radians([4, 4, 4, 6, 6])
+    initial = u.qlog(ER.qmul(ER.qinv(raw[:, solver.joints]), start[:, solver.joints]))
+    delta = solver.solve(initial=initial, iterations=0, smooth_iterations=iterations)
+    solved = solver.rotations(delta)
+    continuous_twists(solved)
+    solved = u.stable_signs(u.unit(solved))
+    metrics = dict(alignment=alignment, keys=solver.measure_pose(solved),
+                   arms=bend_report(solved, ARM), twists=bend_report(solved, TWIST), spine=bend_report(solved, CHEST))
+    return solved, metrics
+
+
+def write(source, target, solved, canonical):
+    data, rows, mapping, full = a.read_interleaved(source)
+    intro = 'Intro' in source.stem
+    ref = canonical[:1] if intro else canonical
+    if mapping != list(range(99)) or (not intro and rows.shape != ref.shape):
+        raise ValueError(f'Unsupported variant {source}')
+    frozen = [i for i in range(99) if i not in EDIT]
+    if (not np.allclose(full[:, :, :3], ref[:, :, :3], atol=.004)
+            or not np.allclose(abs((full[:, frozen, 4:8]*ref[:, frozen, 4:8]).sum(-1)), 1, atol=.0005)):
+        raise ValueError(f'Incompatible directional template {source}')
+    rows[:, EDIT, 4:8] = (solved[:1] if intro else solved)[:, EDIT]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    saved = target.read_bytes()
+    if saved != data or not np.isfinite(rows).all():
+        raise ValueError(target)
+    offset = u.transform_offset(data, rows)
+    keep = np.ones(rows.shape, dtype=bool)
+    keep[:, EDIT, 4:8] = False
+    original = source.read_bytes()
+    end = offset+rows.nbytes
+    if (original[:offset] != saved[:offset] or original[end:] != saved[end:]
+            or np.frombuffer(original, '<f4', rows.size, offset).reshape(rows.shape)[keep].tobytes() != rows[keep].tobytes()):
+        raise ValueError('Unexpected HKX changes')
+    if Clip(saved).events != Clip(original).events:
+        raise ValueError('Changed event timeline')
+
+
+def build(job):
+    action, paths, seed_root, out, iterations = job
+    preferred = '2HM_AttackRight' if action.name in ('Light1', 'Light3') else '2HM_AttackLeft'
+    main = min((p for p in paths if 'Intro' not in p.stem), key=lambda p: (p.stem != preferred, len(p.name), p.name))
+    profiles = json.loads(PROFILES.read_text())
+    profile = profiles[action.category]
+    segments = a.envelope(action.category)
+    rows = a.read_interleaved(EC/main)[3]
+    if seed_root:
+        seed = a.read_interleaved(seed_root/main)[3]
+        if rows.shape != seed.shape or not np.allclose(rows[:, :, :3], seed[:, :, :3], atol=.004):
+            raise ValueError(f'Stale seed {main}')
+    else:
+        rot, _ = a.solve_group(action, rows, u.ube_body(), profile, {}, {action.right: segments}, 15)
+        seed = rows.copy()
+        seed[:, :, 4:8] = rot
+    solved, metrics = solve(action, rows, seed, profile, segments, iterations, Clip((EC/main).read_bytes()))
+    for path in paths:
+        write(EC/path, out/path, solved, rows)
+    print(action.name, len(paths), metrics, flush=True)
+    return action.name, dict(metrics=metrics, main=main.as_posix(), paths=[p.as_posix() for p in paths])
+
+
+def groups(category):
+    roots = sources(u.MODS.parent, 'STB')
+    result = defaultdict(list)
+    for f in sorted((EC/u.OAR).glob(category+'*/**/*.hkx')):
+        rel = f.relative_to(EC)
+        if a.class_prefix(rel.parts[len(u.OAR.parts)]) != category:
+            continue
+        if winner(roots, rel) != f:
+            raise ValueError(f'Overridden active animation {rel}')
+        result[a.identify(rel)].append(rel)
+    if not result:
+        raise ValueError(category)
+    return result
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--class', dest='category', required=True)
+    parser.add_argument('--seed', type=Path)
+    parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--jobs', type=int, default=4)
+    parser.add_argument('--iterations', type=int, default=18)
+    parser.add_argument('--action', nargs='+')
+    args = parser.parse_args()
+    work = [(action, paths, args.seed, args.out, args.iterations) for action, paths in groups(args.category).items()
+            if not args.action or action.name in args.action]
+    if not work or set(args.action or ()) - {job[0].name for job in work}:
+        parser.error('Unknown action in requested class')
+    args.out.mkdir(parents=True, exist_ok=False)
+    with ProcessPoolExecutor(args.jobs) as pool:
+        report = dict(pool.map(build, work))
+    (args.out/'build.json').write_text(json.dumps(report, indent=2))
