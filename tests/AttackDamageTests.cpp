@@ -30,19 +30,20 @@ namespace
 	{
 		const auto w = Find(name);
 		Check(w != nullptr, name);
-		const auto dps = [w](std::initializer_list<Cycle> clips, bool dw, float speed) {
+		const auto dps = [w](std::initializer_list<Cycle> clips, bool dw, float speed, float bonus) {
 			float total = 0.f, time = 0.f;
 			float first = 0.f, previous = 0.f;
 			std::size_t step = 0;
 			for (auto clip : clips) {
-				const float scale = 1.f + static_cast<float>(step++) * .05f;
+				const float weight = 1.f + static_cast<float>(step++) * .05f;
+				const float scale = ComboStep(weight, dw, false, bonus);
 				clip.Light(*w, step == clips.size(), dw, speed);
 				const float damage = Strike{ scale, 1.f, clip }.Scale() * static_cast<float>(clip.hits);
 				if (dw) {
 					if (step == 1)
 						first = damage;
 					Check(damage > previous, "paired total must rise on every step");
-					Near(damage, first * scale, "paired finisher keeps its configured multiplier");
+					Near(damage, first * weight, "paired finisher keeps its configured multiplier");
 					previous = damage;
 				}
 				total += damage;
@@ -50,8 +51,11 @@ namespace
 			}
 			return total / time;
 		};
-		for (float rate : { .72f, .82f, 1.f, 1.30f })
-			Near(dps(paired, true, rate), dps(solo, false, 1.f), name);
+		const float baseline = dps(solo, false, 1.f, kDefaultPairedDamage);
+		for (float rate : { .72f, .82f, 1.f, 1.30f }) {
+			Near(dps(paired, true, rate, 1.f), baseline, "PairedDamage=1 restores previous DPS");
+			Near(dps(paired, true, rate, kDefaultPairedDamage), baseline * 1.20f, name);
+		}
 	}
 
 	void BoundWeapons()
@@ -103,6 +107,12 @@ namespace
 int main()
 {
 	BoundWeapons();
+	Near(ComboStep(1.15f, true, false, kDefaultPairedDamage), 1.38f, "paired fourth step");
+	Near(ComboStep(.7f, true, false, kDefaultPairedDamage), .84f, "custom paired weight");
+	Near(ComboStep(0.f, true, false, kDefaultPairedDamage), 0.f, "disabled paired step");
+	Near(ComboStep(1.1f, false, false, kDefaultPairedDamage), 1.1f, "other series unchanged");
+	Near(ComboStep(0.f, true, true, kDefaultPairedDamage), 1.f, "paired sprint is not a step");
+	Near(ComboStep(0.f, false, true, kDefaultPairedDamage), 1.f, "solo sprint unchanged");
 	// Recorded STB dual-wield playback, compared to the same sword with buffs.
 	Near(SoloRate(1.719f, true), 1.3223077f, "exclude intrinsic dual speed");
 	Near(SoloRate(1.322f, false), 1.322f, "keep independent speed effects");
@@ -143,6 +153,19 @@ int main()
 	Near(Strike{ 0.f, 2.5f, {} }.Scale(), 0.f, "disabled step");
 	for (const auto& w : references) {
 		Check(Find(w.name) == &w && w.light > 0.f && w.finish > 0.f, w.name);
+		if (w.pairedBase > 0.f) {
+			for (unsigned hits = 1; hits <= 4; ++hits) {
+				Cycle clip{ hits, 1.f };
+				clip.swings = std::min(hits, 2u);
+				clip.Light(w, false, true, 1.3f);
+				const Strike before{ 1.05f, 1.f, clip };
+				const Strike after{ ComboStep(1.05f, true, false, kDefaultPairedDamage), 1.f, clip };
+				for (float applied : { 1.f, 1.3f, 1.5f }) {
+					Near(after.Scale(applied), before.Scale(applied) * 1.2f, "one bonus per contact");
+					Near(after.WaveScale(applied), before.WaveScale(applied) * 1.2f, "one bonus per wave");
+				}
+			}
+		}
 		for (int i = 0; i < 2; ++i)
 			Check(w.quick[i] > 0.f && w.charged[i] > 0.f && w.sprint[i] > 0.f &&
 				w.jump[i] > 0.f && w.landing[i] > 0.f, w.name);

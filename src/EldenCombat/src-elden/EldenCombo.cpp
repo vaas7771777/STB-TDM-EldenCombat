@@ -8,6 +8,7 @@
 #include <Windows.h>
 #undef ERROR
 #ifdef TSW_STB_PORT
+#	include "../src-stb/AttackDamage.h"
 #	include "Spellsword.h"
 #	include "STBWeaponSets.h"
 #endif
@@ -103,6 +104,7 @@ namespace EldenCombo
 		std::vector<RE::FormID> g_curvedWeapons;
 		constexpr char kDamagePath[] = R"(.\Data\SKSE\Plugins\STB_EldenComboDamage.ini)";
 		constexpr float kMaxStepDamage = 5.0f;
+		float g_pairedDamage{ AttackDamage::kDefaultPairedDamage };
 		struct DamageSteps
 		{
 			std::atomic<float> step[kKinds][kMaxSteps + 1]{};
@@ -628,7 +630,9 @@ namespace EldenCombo
 				const auto& set = g_sets.at(it->first);
 				const auto i = g_last.step;
 				if (sprint || (i > 0 && i <= set.steps[Index(kind)])) {
-					const auto scale = sprint ? 1.0f : it->second.step[Index(kind)][i].load();
+					// Один множитель на всё нажатие, общий для обеих рук и оружейной магии.
+					const auto scale = AttackDamage::ComboStep(it->second.step[Index(kind)][i].load(),
+					    kind == Kind::kPaired, sprint, g_pairedDamage);
 					const auto hold = kind == Kind::kHeavy && !sprint ? set.chargeTo[i] - set.chargeFrom[i] : 0.0f;
 					g_attackDamage.store({ data, &it->first, scale, hold, i, kind, i == set.steps[Index(kind)], sprint, g_sequence.load() });
 				}
@@ -1373,6 +1377,10 @@ namespace EldenCombo
 		g_settings.charge = ReadFloat("Charge", 0.0f) != 0.0f;
 #ifdef TSW_STB_PORT
 		g_fullChargeScale = std::clamp(ReadFloat("FullChargeScale", 2.5f / 1.5f), 1.0f, 5.0f);
+		const float pairedDamage = ReadFloat("PairedDamage", AttackDamage::kDefaultPairedDamage);
+		if (std::isfinite(pairedDamage))
+			g_pairedDamage = std::clamp(pairedDamage, 0.0f, kMaxStepDamage);
+		REX::INFO("комбо STB: урон обычных парных серий ×{:.2f}", g_pairedDamage);
 		g_powerDamage.sprint = ReadFloat("SprintPowerDamage", g_powerDamage.sprint);
 		g_powerDamage.jump = ReadFloat("JumpPowerDamage", g_powerDamage.jump);
 		g_powerDamage.ground = ReadFloat("GroundPowerDamage", g_powerDamage.ground);
@@ -1771,8 +1779,11 @@ namespace EldenCombo
 				}
 				g_damageMenu.endCombo();
 			}
-			if (g_damageMenu.text)
+			if (g_damageMenu.text) {
 				g_damageMenu.text("Множитель шага. Для нескольких попаданий учитываются их число и темп атаки.", nullptr);
+				if (kind == Index(Kind::kPaired))
+					g_damageMenu.text(std::format("Дополнительный множитель парной серии ×{:.2f}", g_pairedDamage).c_str(), nullptr);
+			}
 			for (int i = 1; i <= set.steps[kind]; ++i) {
 				auto& setting = damage.step[kind][i];
 				float value = setting.load();

@@ -34,6 +34,16 @@ namespace AttackDamage
 		return boosted ? channel / 1.3f : channel;
 	}
 
+	inline constexpr float kDefaultPairedDamage = 1.20f;
+
+	// A paired sprint uses the same slot but is not a numbered combo step.
+	inline float ComboStep(float weight, bool paired, bool sprint, float pairedDamage)
+	{
+		if (sprint)
+			return 1.f;
+		return paired ? weight * pairedDamage : weight;
+	}
+
 	// All windows are measured in animation time, up to the next attack input.
 	// An unrelated speed buff affects the reference and the strike equally.
 	struct Cycle
