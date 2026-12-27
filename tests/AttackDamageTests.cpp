@@ -1,5 +1,6 @@
 // Standalone C++20. No Skyrim process, CommonLib or SKSE required.
 #include "../src/EldenCombat/src-stb/AttackDamage.h"
+#include "../src/EldenCombat/src-stb/AttackSpeed.h"
 
 #include <cstdlib>
 #include <initializer_list>
@@ -58,6 +59,52 @@ namespace
 		}
 	}
 
+	void PairedSpeed()
+	{
+		using AttackSpeed::Playback;
+		// The engine switches from the race's sprint record to EC's private copy,
+		// then to a numbered DualWield step. The STB channel is fresh on every call.
+		for (const auto event : { "attackStartSprintLeftHand", "attackStartSprintLeftHand_TSWElden",
+		         "attackStartDualWield", "attackStartSprint", "attackStartSprint_TSWElden" }) {
+			AttackSpeed::Pair pair{ event, true, false, false, false };
+			Check(pair.RemoveBonus(), event);
+			for (const float solo : { .75f, 1.f, 1.322f, 2.479f }) {
+				const float boosted = solo * 1.3f;
+				Near(Playback(boosted, pair.RemoveBonus(), false, 1.f), solo, "keep independent speed effects");
+				Near(Playback(boosted, false, false, 1.f), boosted, "single weapon or unsupported pair");
+			}
+			pair.sneaking = true;
+			Check(!pair.RemoveBonus(), "no STB bonus in stealth");
+			pair.sneaking = false;
+			pair.power = true;
+			Check(!pair.RemoveBonus(), "power attack flag");
+			pair.power = false;
+			pair.jump = true;
+			Check(!pair.RemoveBonus(), "jump reuses ground attack data");
+			pair.jump = false;
+			pair.humanoid = false;
+			Check(!pair.RemoveBonus(), "non-humanoid multiplier differs");
+		}
+		for (const auto event : { "", "attackStart", "attackStartLeftHand", "attackPowerStartDualWield",
+		         "attackPowerStart_SprintLeftHand_TSWElden", "attackPowerStart_2HMSprint", "attackStartSprintOther" })
+			Check(!AttackSpeed::Pair{ event, true, false, false, false }.RemoveBonus(), event);
+		Near(Playback(1.3f, true, true, 1.f), .72f, "remove before left-hand limit");
+		Near(Playback(1.719f, true, true, 1.f), .82f, "keep existing left-hand ceiling");
+		Near(Playback(1.f, false, true, 1.f), .72f, "unchanged non-light DualWield channel");
+
+		// Longsword trace. The corrected right channel is also the solo reference.
+		const float right = Playback(1.719f, true, false, 1.f);
+		Near(right, 1.3223077f, "recorded dual speed without intrinsic bonus");
+		const auto w = Find("erdlc_lightgreatsword1h");
+		Check(w != nullptr, "longsword windows");
+		Cycle before{ 2, 1.f }, after{ 2, 1.f };
+		before.Light(*w, false, true, 1.719f / right);
+		after.Light(*w, false, true, right / right);
+		const float step = ComboStep(1.f, true, false, kDefaultPairedDamage);
+		Near(Strike{ step, 1.f, after }.Scale() * 2.f, w->pairedBase * 1.20f, "full paired damage after speed correction");
+		Near(after.Share() * right, before.Share() * 1.719f, "same ideal DPS at lower stamina use per second");
+	}
+
 	void BoundWeapons()
 	{
 		// In STB the enchantment creates a separate elemental spell before
@@ -106,6 +153,7 @@ namespace
 
 int main()
 {
+	PairedSpeed();
 	BoundWeapons();
 	Near(ComboStep(1.15f, true, false, kDefaultPairedDamage), 1.38f, "paired fourth step");
 	Near(ComboStep(.7f, true, false, kDefaultPairedDamage), .84f, "custom paired weight");
@@ -113,9 +161,6 @@ int main()
 	Near(ComboStep(1.1f, false, false, kDefaultPairedDamage), 1.1f, "other series unchanged");
 	Near(ComboStep(0.f, true, true, kDefaultPairedDamage), 1.f, "paired sprint is not a step");
 	Near(ComboStep(0.f, false, true, kDefaultPairedDamage), 1.f, "solo sprint unchanged");
-	// Recorded STB dual-wield playback, compared to the same sword with buffs.
-	Near(SoloRate(1.719f, true), 1.3223077f, "exclude intrinsic dual speed");
-	Near(SoloRate(1.322f, false), 1.322f, "keep independent speed effects");
 	const auto sword = Find("sword");
 	Check(sword != nullptr, "sword windows");
 	Cycle first{ 2, .93333f }, last{ 2, 2.10f };

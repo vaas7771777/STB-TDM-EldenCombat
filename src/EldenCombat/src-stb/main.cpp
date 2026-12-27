@@ -7,6 +7,7 @@
 #include <Windows.h>
 #undef ERROR
 
+#include "AttackSpeed.h"
 #include "EldenAttackMotion.h"
 #include "EldenCombo.h"
 #include "EldenCompatibilityV1.h"
@@ -51,10 +52,8 @@ namespace
 
 	bool IsSprintAttack(std::string_view a_event)
 	{
-		if (a_event.ends_with("_TSWElden")) {
-			a_event.remove_suffix(std::string_view{ "_TSWElden" }.size());
-		}
-		return a_event == "attackStartSprint" || a_event == "attackStartSprintLeftHand" ||
+		a_event = AttackSpeed::SourceEvent(a_event);
+		return AttackSpeed::LightSprint(a_event) ||
 		       a_event == "attackPowerStart_Sprint" || a_event == "attackPowerStart_SprintLeftHand" ||
 		       a_event == "attackPowerStart_2HMSprint" || a_event == "attackPowerStart_2HWSprint";
 	}
@@ -609,6 +608,8 @@ namespace
 		static inline REL::Relocation<decltype(Clamp)> next;
 	};
 
+	const RE::BGSKeyword* g_actorTypeNPC{};
+
 	template <bool Left>
 	struct AttackSpeedChannel
 	{
@@ -636,29 +637,42 @@ namespace
 			const auto event = attack && attack->event.c_str() ? std::string_view{ attack->event.c_str() } : std::string_view{};
 			const bool twoHanded = !Left && (type == 5 || type == 6 || type == 10);
 			const bool sprint = twoHanded && player->IsAttacking() && IsSprintAttack(event);
-			const bool dual = event.find("DualWield") != std::string_view::npos && EldenCombo::PairedType(player) >= 0;
-			const bool paired = Left && dual;
+			const bool dual = event.find("DualWield") != std::string_view::npos;
+			const bool lightSprint = AttackSpeed::LightSprint(AttackSpeed::SourceEvent(event));
+			const bool pair = (dual || lightSprint) && EldenCombo::PairedType(player) >= 0;
+			const bool capLeft = Left && pair && dual;
+			bool removeBonus = false;
+			using Flag = RE::AttackData::AttackFlag;
+			if (pair && g_actorTypeNPC && attack && !attack->data.flags.any(Flag::kBashAttack)) {
+				const auto race = player->GetRace();
+				removeBonus = AttackSpeed::Pair{ event, race && race->HasKeyword(g_actorTypeNPC), player->IsSneaking(),
+				    attack->data.flags.any(Flag::kPowerAttack), EldenControls::JumpAttacking() }.RemoveBonus();
+			}
 			// Замер STB при скорости 1: канал двуручного / скорость записи = 1,17.
 			// Клипы TSWElden рассчитаны на ×1,5 от записи в обычном ударе и ×1 со спринта.
 			constexpr float stbTwoHandedBase = 1.17f;
 			const float clipReference = twoHanded ? (sprint ? 1.0f : reference[type] * 1.5f) / stbTwoHandedBase : reference[type];
-			const float baseAdjusted = speed * clipReference / record;
+			const float adjusted = AttackSpeed::Playback(speed * clipReference / record, removeBonus, capLeft, reference[type]);
 			if (!Left && type >= 1 && type <= 4) {
-				const bool boosted = dual && !player->IsSneaking() && !attack->data.flags.any(RE::AttackData::AttackFlag::kPowerAttack);
-				StrikeTiming::soloRate.store(AttackDamage::SoloRate(baseAdjusted, boosted));
+				// Правый канал уже без прибавки STB. Повторное деление занизило бы урон всей серии.
+				StrikeTiming::soloRate.store(adjusted);
 			}
-			// Бонусы скорости продолжают помогать паре до потолка темпа клипа.
-			const float adjusted = paired ? std::min(baseAdjusted * 0.72f, reference[type] * 0.82f) : baseAdjusted;
+			std::string_view mode;
+			if (removeBonus && lightSprint)
+				mode = " (парный спринт, без ×1.30 STB)";
+			else if (removeBonus)
+				mode = capLeft ? " (парная серия, без ×1.30 STB, с потолком)" : " (парная серия, без ×1.30 STB)";
+			else if (capLeft)
+				mode = " (парная атака, ×0.72 с потолком)";
+			else if (twoHanded)
+				mode = sprint ? " (двуручный, спринт)" : " (двуручный, темп TSW)";
 			static thread_local RE::FormID lastWeapon = 0;
-			static thread_local bool lastPaired = false;
-			static thread_local bool lastSprint = false;
-			if (lastWeapon != a_weapon->GetFormID() || lastPaired != paired || lastSprint != sprint) {
+			static thread_local std::string_view lastMode;
+			if (lastWeapon != a_weapon->GetFormID() || lastMode != mode) {
 				REX::INFO("темп STB: {:08X}, {} рука, скорость записи {:.3f}, канал {:.3f} -> {:.3f}{}",
-				    a_weapon->GetFormID(), Left ? "левая" : "правая", record, speed, adjusted, paired ? " (парная атака, ×0.72 с потолком)" :
-				        sprint ? " (двуручный, спринт)" : twoHanded ? " (двуручный, темп TSW)" : "");
+				    a_weapon->GetFormID(), Left ? "левая" : "правая", record, speed, adjusted, mode);
 				lastWeapon = a_weapon->GetFormID();
-				lastPaired = paired;
-				lastSprint = sprint;
+				lastMode = mode;
 			}
 			return adjusted;
 		}
@@ -739,6 +753,8 @@ namespace
 		EldenCombo::InstallDamageMenu();
 		LandingMovement::Install();
 		SprintAttackMotion::Install();
+		if (GetModuleHandleW(L"STB.dll"))
+			g_actorTypeNPC = forms->LookupForm<RE::BGSKeyword>(0x013794, "Skyrim.esm");
 		AttackSpeedChannel<false>::Install(41694);
 		AttackSpeedChannel<true>::Install(41695);
 		g_compatibilityReady.store(true, std::memory_order_release);

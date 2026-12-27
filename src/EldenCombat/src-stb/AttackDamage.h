@@ -27,13 +27,6 @@ namespace AttackDamage
 		return nullptr;
 	}
 
-	// STB AttackSpeedCalculation adds 30% to ordinary, non-sneaking dual
-	// attacks. Remove only that built-in bonus from the solo comparison.
-	inline float SoloRate(float channel, bool boosted)
-	{
-		return boosted ? channel / 1.3f : channel;
-	}
-
 	inline constexpr float kDefaultPairedDamage = 1.20f;
 
 	// A paired sprint uses the same slot but is not a numbered combo step.
