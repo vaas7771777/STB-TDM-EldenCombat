@@ -19,6 +19,67 @@ PLACEMENT = ARM + CHEST + [35, 36]
 EDIT = sorted(PLACEMENT + TWIST + u.FINGERS)
 
 
+CLAVICLES = [u.ARMS[s][0] for s in 'LR']
+UPPER_ARMS = [u.ARMS[s][1] for s in 'LR']
+REST = u.unit(ER.S_REF[CLAVICLES, 4:8].astype(float))
+
+
+def skyrim_shoulders(raw):
+    """Apply the full calibrated change of basis without rotating the arm in world space."""
+    corrected = raw.copy()
+    for clav, upper in zip(CLAVICLES, UPPER_ARMS):
+        fix = u.unit(np.asarray(u.legacy.cal['clavicle_fix'][ER.S_NAMES[clav]]))
+        corrected[:, clav] = ER.qmul(raw[:, clav], fix)
+        corrected[:, upper] = ER.qmul(ER.qinv(fix), raw[:, upper])
+    return corrected
+
+
+def shoulder_points(offsets, q):
+    """Shoulder centres in the bind-pose chest frame, independent of lean and root motion."""
+    spine = CHEST[-1]
+    return u.REF_POS[spine] + ER.qrot(u.REF_ROT[spine], offsets[..., CLAVICLES, :] +
+                                      ER.qrot(q, offsets[..., UPPER_ARMS, :]))
+
+
+def shoulder_report(pos, rotations):
+    q = u.unit(rotations[:, CLAVICLES])
+    angle = np.degrees(u.norm(u.qlog(ER.qmul(ER.qinv(REST), q))))
+    points = shoulder_points(pos, q)
+    span = u.norm(points[:, 0] - points[:, 1])
+    return dict(mean_deg=angle.mean(0).tolist(), peak_deg=angle.max(0).tolist(),
+                min_width=float(span.min()), max_width=float(span.max()),
+                forward_max=float(points[..., 1].max()), height_max=float(points[..., 2].max()))
+
+
+def check_shoulders(pos, rotations):
+    """STB two-handed release gate. Evaluate the final IK pose and each half-key."""
+    times = np.arange(2*len(rotations)-1)*.5
+    stats = shoulder_report(u.interpolate(pos, times), u.interpolate(rotations, times, True))
+    if (max(stats['peak_deg']) > 52. or stats['forward_max'] > 7. or stats['height_max'] > 115.
+            or stats['min_width'] < 23. or stats['max_width'] > 32.):
+        raise ValueError(f'Shoulder outside the calibrated STB envelope: {stats}')
+    return stats
+
+
+def smooth_fit(rotations, clip):
+    """Reduce isolated solve jitter, preserving endpoints and the calibrated strike pose."""
+    out = u.unit(rotations.copy())
+    keys = np.arange(1, len(out)-1)
+    weight = np.ones(len(keys))
+    for when in clip.times('HitFrame'):
+        separation = np.abs(keys-when/clip.dt)
+        t = np.clip(separation/4., 0, 1)
+        weight = np.minimum(weight, t*t*(3-2*t))
+    local = out[:, PLACEMENT]
+    middle = local[1:-1]
+    neighbors = [side*np.where((side*middle).sum(-1, keepdims=True) < 0, -1., 1.)
+                 for side in (local[:-2], local[2:])]
+    average = u.unit(2*middle + neighbors[0] + neighbors[1])
+    out[1:-1, PLACEMENT] = u.unit(middle + weight[:, None, None]*(average-middle))
+    continuous_twists(out)
+    return u.stable_signs(u.unit(out))
+
+
 def body_envelope():
     """Cover both BodySlide endpoints plus the larger vanilla pectoral and head sections."""
     body = u.ube_body()
@@ -33,8 +94,19 @@ def body_envelope():
 
 
 class CoupledSolver(u.RetargetSolver):
+    def prepare_shoulders(self):
+        self.clav_slots = [self.slot[i] for i in CLAVICLES]
+        self.stay[self.clav_slots] = np.radians(4.)
+
     def residuals(self, ids, delta, neighbor=None):
         error = super().residuals(ids, delta, neighbor)
+        local = ER.qmul(self.raw[ids][:, None, CLAVICLES], u.qexp(delta[..., self.clav_slots, :]))
+        distance = u.norm(u.qlog(ER.qmul(ER.qinv(REST), local)))
+        points = shoulder_points(self.pos[ids, None], local)
+        points[..., 0] *= [-1., 1.]
+        excursion = points - np.clip(points, [11.4, -8., 104.], [16., 4.5, 111.5])
+        error = np.concatenate((error, np.maximum(distance-np.radians(40), 0)/np.radians(.8),
+                                excursion.reshape(*error.shape[:2], -1)/.22), axis=-1)
         # Weapon-local log rotation. X/Z change the blade direction, Y rolls the grip.
         error[..., 3:6] *= self.direction_weight[ids, None, :]
         if self.release is not None:
@@ -47,10 +119,11 @@ class CoupledSolver(u.RetargetSolver):
 
     def segments(self, ids, p, q):
         starts, ends, radii = super().segments(ids, p, q)
-        # Start the upper-arm test closer to the shoulder. Keep its attached cap exempt.
+        # A capsule at the armpit is partly inside its own chest by construction.
+        # Weight distal clearance, then validate the proximal skin on the actual mesh.
         for i in (0, self.per_arm):
-            starts[..., i+1, :] -= .24*(ends[..., i+1, :] - starts[..., i+1, :])
-            radii[i+1:i+5] += [.8, .75, .55, .4]
+            starts[..., i+1, :] += .20*(ends[..., i+1, :] - starts[..., i+1, :])
+            radii[i+1:i+5] += [.05, .75, .55, .4]
         return starts, ends, radii
 
 
@@ -138,7 +211,15 @@ def solve(action, rows, seed, profile, segments, iterations, clip):
     right = ER.qrot(ER.qinv(q[:, u.WEAPON]), u.legacy.center(p, 'R')-p[:, u.WEAPON])
     target = np.zeros_like(right)
     target[:, 1] = np.clip(right[:, 1]+span[:, 2], *grip.limits)
-    solver = CoupledSolver(pos, raw, start, grip, contact, target, body_envelope(), profile, clavicle_prior=.15)
+    raw = skyrim_shoulders(raw)
+    # D is already baked into raw. Adding the legacy soft prior would apply it twice.
+    solver = CoupledSolver(pos, raw, start, grip, contact, target, body_envelope(), profile, clavicle_prior=0.)
+    solver.prepare_shoulders()
+    # Keep the original wrist and elbow targets, as in reach_arms. Let the IK
+    # solve reach with the corrected basis and two hands sharing the same hilt.
+    solver.weapon_pos = p[:, u.WEAPON]
+    solver.hand_pos = p[:, u.ARMS['L'][-1]]
+    solver.elbow_pos = p[:, [u.ARMS[s][2] for s in 'LR']]
     solver.release = release if release.any() else None
     solver.weapon_rot = ER.qmul(eq[:, ER.E_IDX['R_Weapon']], np.asarray(u.legacy.cal['offsets']['Weapon']))
     # A previous fit can contain a badly twisted wrist as the supporting hand
@@ -159,7 +240,7 @@ def solve(action, rows, seed, profile, segments, iterations, clip):
     solved = solver.rotations(delta)
     continuous_twists(solved)
     solved = u.stable_signs(u.unit(solved))
-    metrics = dict(alignment=alignment, keys=solver.measure_pose(solved),
+    metrics = dict(alignment=alignment, keys=solver.measure_pose(solved), shoulders=shoulder_report(pos, solved),
                    arms=bend_report(solved, ARM), twists=bend_report(solved, TWIST), spine=bend_report(solved, CHEST))
     return solved, metrics
 
@@ -196,8 +277,7 @@ def build(job):
     action, paths, seed_root, out, iterations = job
     preferred = '2HM_AttackRight' if action.name in ('Light1', 'Light3') else '2HM_AttackLeft'
     main = min((p for p in paths if 'Intro' not in p.stem), key=lambda p: (p.stem != preferred, len(p.name), p.name))
-    profiles = json.loads(PROFILES.read_text())
-    profile = profiles[action.category]
+    profile = json.loads(PROFILES.read_text(encoding='utf-8'))[action.category]
     segments = a.envelope(action.category)
     rows = a.read_interleaved(EC/main)[3]
     if seed_root:
@@ -236,7 +316,7 @@ if __name__ == '__main__':
     parser.add_argument('--seed', type=Path)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--jobs', type=int, default=4)
-    parser.add_argument('--iterations', type=int, default=18)
+    parser.add_argument('--iterations', type=int, default=24)
     parser.add_argument('--action', nargs='+')
     args = parser.parse_args()
     work = [(action, paths, args.seed, args.out, args.iterations) for action, paths in groups(args.category).items()

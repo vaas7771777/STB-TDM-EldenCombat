@@ -10,6 +10,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from retarget_mesh_check import body, models, weapon_geometry, read, interpolate, measure
 from universal_retarget_stb import ARM, EDIT, ER, EC, PROFILES, a, u, write, continuous_twists, bend_report, TWIST, approach
+from universal_retarget_stb import smooth_fit, check_shoulders
 
 
 def taper(keys, left, right, width=12):
@@ -60,13 +61,21 @@ def bridge(x, flight, profile, length=16):
     weight = taper(np.arange(len(x)), 0, 0, length)
     y[:, EDIT, 4:8] = u.stable_signs(ER.qmul(u.qexp(weight[:, None, None]*correction), q))
     y[0, EDIT, 4:8] = end
-    # Interpolating local rotations alone can pull the palm off the hilt even
-    # when both endpoint poses are valid. Restore only the transverse error.
+    # Interpolation can rotate the palm away from the handle even with clean
+    # endpoints. Recover the grip axis first, then correct the transverse offset.
     pos = y[:, :, :3]
     rot = u.unit(y[:, :, 4:8])
     p, world = ER.fk(ER.S_PARENTS, pos, rot)
     hand = u.ARMS['L'][-1]
-    center = p[:, hand]+ER.qrot(world[:, hand], np.asarray(profile['center_in_hand']))
+    axis = ER.qrot(world[:, hand], np.asarray(profile['axis_in_hand']))
+    shaft = ER.qrot(world[:, u.WEAPON], np.array([0., 1., 0.]))
+    if np.min(np.sum(axis[:length]*shaft[:length], axis=-1)) < .92:
+        raise ValueError('Landing must use the same supporting grip as the flight')
+    correction = u.legacy.arc(axis, shaft)
+    align = np.sin(np.pi*np.clip(np.arange(len(y))/length, 0, 1))**.5
+    desired = ER.qmul(u.qexp(align[:, None]*u.qlog(correction)), world[:, hand])
+    rot[:, hand] = ER.qmul(ER.qinv(world[:, ER.S_PARENTS[hand]]), desired)
+    center = p[:, hand]+ER.qrot(desired, np.asarray(profile['center_in_hand']))
     off = ER.qrot(ER.qinv(world[:, u.WEAPON]), center-p[:, u.WEAPON])
     off[:, 1] = 0
     if u.norm(off[:length]).max() > 2:
@@ -140,6 +149,7 @@ def run(args):
         entry = record[name]
         rel = entry['main']
         clip, x, digest = read(args.root/rel)
+        x[:, EDIT, 4:8] = smooth_fit(x[:, :, 4:8], clip)[:, EDIT].astype('<f4')
         if name.endswith('LandShort'):
             air = args.out/record[name.removesuffix('LandShort')]['main']
             x = bridge(x, read(air)[1], json.loads(PROFILES.read_text())[args.category])
@@ -148,19 +158,27 @@ def run(args):
             samples = np.arange(len(x)*2-1)/2.
             before = measure(mesh, geometry, interpolate(x, samples))
             for region in ('left_body', 'right_body', 'weapon_body'):
-                frames = before['hits'].get(region)
-                if frames:
-                    x, turn = search(x, mesh, geometry, region, frames)
-                    moves.append([label, region, min(frames)/2, max(frames)/2, turn])
+                frames = before['hits'].get(region, [])
+                if not frames:
+                    continue
+                # Disjoint contacts can require opposite IK corrections. A 12-key
+                # falloff must never drag a clean section along with two contacts.
+                for interval in np.split(frames, np.flatnonzero(np.diff(frames) > 24)+1):
+                    x, turn = search(x, mesh, geometry, region, interval.tolist())
+                    moves.append([label, region, int(interval[0])/2, int(interval[-1])/2, turn])
                     print(name, moves[-1], flush=True)
         if args.approach and args.approach[0] == name:
             lean, yaw = map(float, args.approach[1:])
             x = x.astype('<f4').astype(float)
             x[:, :, 4:8] = approach(x, clip, lean, yaw)
             moves.append(['approach', lean, yaw])
+        shoulders = check_shoulders(x[:, :, :3], x[:, :, 4:8])
+        if any(move[-1] is None for move in moves):
+            raise ValueError(f'{name}: unresolved mesh contacts: {moves}')
         for path in entry['paths']:
             write(EC/path, args.out/path, x[:, :, 4:8], a.read_interleaved(EC/rel)[3])
-        entry['refinement'] = dict(input_sha256=digest, moves=moves, arms=bend_report(x[:, :, 4:8], ARM),
+        entry['refinement'] = dict(input_sha256=digest, moves=moves, shoulders=shoulders,
+                                   arms=bend_report(x[:, :, 4:8], ARM),
                                    twists=bend_report(x[:, :, 4:8], TWIST))
         print(name, 'done', flush=True)
     (args.out/('feedback-'+'-'.join(args.action or ['all'])+'.json')).write_text(json.dumps(record, indent=2))
