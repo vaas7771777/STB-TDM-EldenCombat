@@ -101,6 +101,45 @@ namespace
 		Near(after.Share() * right, before.Share() * 1.719f, "same ideal DPS at lower stamina use per second");
 	}
 
+	void DaggerSpeed()
+	{
+		const auto w = Find("dagger");
+		Check(w != nullptr, "dagger windows");
+		// 0001397E from the STB trace. The same factor applies after the
+		// individual clip corrections, with or without a separate speed buff.
+		for (float buff : { .75f, 1.f, 1.3f, 2.4f }) {
+			const float base = 1.40f * 1.30f / 1.35f * buff;
+			AttackSpeed::Rates solo{ base, base };
+			Check(solo.ApplyGroundSpeed("dagger"), "solo light and power");
+			Near(solo.playback, base * .8f, "dagger single-hand playback");
+			Near(solo.baseline, solo.playback, "dagger single-hand reference");
+			for (bool sprint : { false, true }) {
+				auto pair = AttackSpeed::LightPairRates(1.82f * buff, 1.35f, 1.3f, w->timing, sprint, true);
+				const auto before = pair;
+				Check(pair.ApplyGroundSpeed(w->name), "dagger pair");
+				Near(pair.playback, before.playback * .8f, "dagger paired playback");
+				Near(pair.baseline, solo.baseline, "dagger paired reference");
+				if (sprint)
+					continue;
+				for (unsigned hits : { 2u, 3u }) {
+					Cycle oldClip{ hits }, newClip{ hits };
+					oldClip.Light(*w, false, true, before.playback / before.baseline);
+					newClip.Light(*w, false, true, pair.playback / pair.baseline);
+					Near(newClip.Share(), oldClip.Share(), "no compensation for slower dagger attacks");
+					Near(newClip.Share() * hits * kDefaultPairedDamage, w->pairedBase * 1.2f / 1.4f, "paired bonus retained");
+				}
+			}
+		}
+		for (const auto& other : references) {
+			if (other.name == "dagger")
+				continue;
+			AttackSpeed::Rates rates{ 1.8f, 1.3f };
+			Check(!rates.ApplyGroundSpeed(other.name), other.name);
+			Near(rates.playback, 1.8f, other.name);
+			Near(rates.baseline, 1.3f, other.name);
+		}
+	}
+
 	void PairedClock(std::string_view name, float reference, float ground, float run, float groundFrames, float runFrames)
 	{
 		const auto w = Find(name);
@@ -199,6 +238,7 @@ namespace
 int main()
 {
 	PairedSpeed();
+	DaggerSpeed();
 	PairedClock("dagger", 1.3f, 1.88067f, 1.1f, 31.f, 33.f);
 	PairedClock("sword", 1.f, .93333f, 1.53333f, 20.f, 46.f);
 	PairedClock("waraxe", .9f, 1.18222f, 1.18519f, 38.f, 48.f);
@@ -297,6 +337,8 @@ int main()
 	Pair("erdlc_lightgreatsword1h", { { 1, .7f }, { 1, .76667f }, { 1, .63333f }, { 1, .7f }, { 2, 1.56667f } },
 		{ { 2, 1.f }, { 2, .76667f }, { 3, .93333f }, { 4, 1.56667f } });
 	// Quick and full clips may have different contact counts and recovery windows.
+	ChargeSweep("dagger", 1, false, .78f, 1, .73667f, 1, 1.64667f);
+	ChargeSweep("dagger", 2, false, .693f, 1, .82333f, 1, 1.90667f);
 	ChargeSweep("erdlc_lightgreatsword", 1, false, .6375f, 2, 1.0125f, 2, 1.8375f);
 	ChargeSweep("erdlc_lightgreatsword", 2, false, .6f, 2, 1.4625f, 2, 2.4375f);
 	ChargeSweep("erdlc_lightgreatsword1h", 1, false, .733334f, 2, .83533f, 2, 1.63333f);

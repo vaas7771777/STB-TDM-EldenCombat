@@ -1565,12 +1565,12 @@ namespace EldenCombo
 #ifdef TSW_STB_PORT
 	bool TraceEnabled() { return g_traceOn; }
 
-	const std::string* PairedMoveset()
+	const std::string* AttackMoveset(Kind a_kind)
 	{
 		// Before the first contact the speed channels can run on a graph worker.
 		// Read immutable moveset names already published by the player update.
 		const auto step = g_attackDamage.load();
-		return step.kind == Kind::kPaired && step.moveset ? step.moveset : g_equippedSets[Index(Kind::kPaired)].load();
+		return step.kind == a_kind && step.moveset ? step.moveset : g_equippedSets[Index(a_kind)].load();
 	}
 
 	DamageStep CurrentDamageStep(RE::PlayerCharacter* a_player, const RE::BGSAttackData* a_attack)

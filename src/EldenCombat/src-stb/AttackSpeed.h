@@ -41,6 +41,18 @@ namespace AttackSpeed
 	{
 		float playback;
 		float baseline;
+
+		// Paired damage uses playback / baseline. Scaling only playback
+		// would compensate slower attacks with 25% more damage per hit.
+		bool ApplyGroundSpeed(std::string_view moveset)
+		{
+			if (moveset != "dagger")
+				return false;
+			constexpr float daggerSpeed = 0.80f;
+			playback *= daggerSpeed;
+			baseline *= daggerSpeed;
+			return true;
+		}
 	};
 
 	struct PairTiming

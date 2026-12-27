@@ -638,14 +638,31 @@ namespace
 			const bool twoHanded = !Left && (type == 5 || type == 6 || type == 10);
 			const bool sprint = twoHanded && player->IsAttacking() && IsSprintAttack(event);
 			const bool dual = event.find("DualWield") != std::string_view::npos;
-			const bool lightSprint = AttackSpeed::LightSprint(AttackSpeed::SourceEvent(event));
+			const auto source = AttackSpeed::SourceEvent(event);
+			const bool lightSprint = AttackSpeed::LightSprint(source);
 			const int pairType = dual || lightSprint ? EldenCombo::PairedType(player) : -1;
 			AttackSpeed::Pair pair{};
 			using Flag = RE::AttackData::AttackFlag;
-			if (pairType >= 0 && g_actorTypeNPC && attack && !attack->data.flags.any(Flag::kBashAttack)) {
+			using Kind = EldenCombo::Kind;
+			const std::string* moveset = nullptr;
+			if ((pairType >= 0 || type == 2) && g_actorTypeNPC && attack && !attack->data.flags.any(Flag::kBashAttack)) {
 				const auto race = player->GetRace();
-				pair = { event, race && race->HasKeyword(g_actorTypeNPC), player->IsSneaking(),
-				    attack->data.flags.any(Flag::kPowerAttack), EldenControls::JumpAttacking() };
+				const bool humanoid = race && race->HasKeyword(g_actorTypeNPC);
+				const bool power = attack->data.flags.any(Flag::kPowerAttack);
+				const bool jump = EldenControls::JumpAttacking();
+				if (pairType >= 0) {
+					pair = { event, humanoid, player->IsSneaking(), power, jump };
+					if (pair.Light())
+						moveset = EldenCombo::AttackMoveset(Kind::kPaired);
+				} else if (humanoid && !jump && source.ends_with("LeftHand") == Left) {
+					// У пары ПКМ бьёт правой. Танто и кинжал имеют один тип оружия,
+					// но темп выбираем по набору анимаций именно этой атаки.
+					const bool ground = power ?
+						IsGroundPower(source) || source == "attackPowerStart_Sprint" || source == "attackPowerStart_SprintLeftHand" :
+						source == "attackStart" || source == "attackStartLeftHand" || lightSprint;
+					if (ground)
+						moveset = EldenCombo::AttackMoveset(Left ? Kind::kLeft : power ? Kind::kHeavy : Kind::kLight);
+				}
 			}
 			// Замер STB при скорости 1: канал двуручного / скорость записи = 1,17.
 			// Клипы TSWElden рассчитаны на ×1,5 от записи в обычном ударе и ×1 со спринта.
@@ -655,8 +672,7 @@ namespace
 			AttackSpeed::Rates rates{ base, base };
 			std::string_view mode;
 			if (pair.Light()) {
-				const auto name = EldenCombo::PairedMoveset();
-				const auto windows = name ? AttackDamage::Find(*name) : nullptr;
+				const auto windows = moveset ? AttackDamage::Find(*moveset) : nullptr;
 				auto timing = windows ? windows->timing : AttackSpeed::PairTiming{};
 				float average = record;
 				float leftReference = reference[type];
@@ -682,6 +698,10 @@ namespace
 				mode = " (парная атака, ×0.72 с потолком)";
 			} else if (twoHanded) {
 				mode = sprint ? " (двуручный, спринт)" : " (двуручный, темп TSW)";
+			}
+			if (moveset && rates.ApplyGroundSpeed(*moveset)) {
+				mode = pair.Light() ? (lightSprint ? " (парный спринт кинжалов ×0.80)" : " (парная серия кинжалов ×0.80)") :
+				                     " (кинжал ×0.80)";
 			}
 			if (!Left && type >= 1 && type <= 4)
 				StrikeTiming::soloRate.store(rates.baseline);
