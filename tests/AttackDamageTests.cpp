@@ -189,6 +189,33 @@ namespace
 		Near(solo.Share() * 2.f, 1.f, "single longsword gets Light1, not Paired1");
 	}
 
+	void PowerSprint()
+	{
+		// Iron greatsword, two contacts in each clip. A short sprint window used
+		// to reduce the configured 1.50 to 1.127, below an uncharged Heavy1.
+		const auto w = Find("erdlc_lightgreatsword");
+		Check(w != nullptr, "two-handed light greatsword");
+		Cycle sprint{ 2, 1.102f };
+		sprint.Sprint(*w, true, false, 0.f);
+		Cycle tap{ 2, 1.0125f };
+		tap.Heavy(*w, 1, false, 0.f, 0.f);
+		const Strike run{ 1.f, 1.5f, sprint };
+		const Strike standing{ 1.f, 1.3f, tap };
+		Near(88.4f * run.Scale(1.3f), 51.f, "sprint per hit after replacing the engine multiplier");
+		Near(68.f * standing.Scale(), 68.f * 1.3f * 1.0125f / 1.0875f / 2.f, "unchanged standing hit");
+		Check(run.Scale() > standing.Scale(), "sprint beats tap at default settings");
+		for (unsigned hits = 1; hits <= 4; ++hits) {
+			for (float ratio : { .75f, 1.f, 1.2f }) {
+				Cycle cycle{ hits, w->sprint[1] * ratio };
+				cycle.Sprint(*w, true, false, 0.f);
+				const Strike custom{ 1.f, 1.7f, cycle };
+				const float total = 1.7f * (hits == 1 ? 1.f : std::max(1.f, ratio));
+				Near(custom.Scale() * hits, total, "sprint floor preserves stronger attacks");
+				Near(custom.WaveScale(1.f), total, "one wave uses the same sprint total");
+			}
+		}
+	}
+
 	void BoundWeapons()
 	{
 		// In STB the enchantment creates a separate elemental spell before
@@ -251,6 +278,7 @@ int main()
 	const auto tanto = Find("erdlc_backhandblade");
 	Check(tanto && tanto->timing.series == 1.f && tanto->timing.sprint == 1.f, "keep authored backhand timing");
 	LightSprint();
+	PowerSprint();
 	BoundWeapons();
 	Near(ComboStep(1.15f, true, false, kDefaultPairedDamage), 1.38f, "paired fourth step");
 	Near(ComboStep(.7f, true, false, kDefaultPairedDamage), .84f, "custom paired weight");

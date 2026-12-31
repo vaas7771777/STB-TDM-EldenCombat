@@ -55,8 +55,12 @@ namespace AttackDamage
 		void Sprint(const Windows& windows, bool power, bool paired, float firstStep)
 		{
 			reference = windows.sprint[power];
-			if (power)
+			if (power) {
+				// Strike::Scale applies SprintPowerDamage once. Short multi-hit
+				// clips must still distribute that full amount across the contacts.
+				minimumTotal = 1.f;
 				return;
+			}
 			// Compare the whole button press, even if the two clips have different
 			// hit counts. Keep a stronger sprint and never advance the combo here.
 			const float first = paired && windows.pairedBase > 0.f ?
