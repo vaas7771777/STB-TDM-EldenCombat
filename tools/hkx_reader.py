@@ -15,7 +15,8 @@ class Pack:
         count = self.num(20)
         if not 1 <= count <= 16:
             raise ValueError("bad section count")
-        sections = [struct.unpack_from("<7I", raw, 84 + 48*i) for i in range(count)]
+        table, stride = self.section_table()
+        sections = [struct.unpack_from("<7I", raw, table+20+stride*i) for i in range(count)]
         self.ptr = {}
         self.objects = {}
         for start, loc, glob, virt, exp, imp, end in sections:
@@ -30,11 +31,16 @@ class Pack:
                     field, section, offset = struct.unpack_from("<III", raw, pos)
                     if field == 0xffffffff:
                         continue
+                    if section >= count or offset >= sections[section][-1]:
+                        raise ValueError("invalid HKX section reference")
                     target = sections[section][0]+offset
                     if is_pointer:
                         self.ptr[start+field] = target
                     else:
                         self.objects.setdefault(self.string(target), []).append(start+field)
+
+    def section_table(self):
+        return 64, 48
 
     def string(self, pos):
         return self.raw[pos:self.raw.index(0, pos)].decode("utf-8")
