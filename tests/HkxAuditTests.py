@@ -74,6 +74,43 @@ class PairedKatanaTests(unittest.TestCase):
             self.assertLess(max(map(angle, poses, poses[1:])), limit, path)
 
 
+class ShortWeaponTests(unittest.TestCase):
+    def test_paired_grip_and_sweep(self):
+        parents = {0: -1, 4: 0, 24: 4, 25: 24, 26: 25, 27: 26, 28: 27, 29: 28, 38: 29,
+                   30: 26, 31: 30, 32: 31, 39: 32, 42: 38, 43: 39}
+        root = ROOT/"mods/Elden Combat"/OAR
+        for cat, head in (("Mace", (.5, 42., 0.)), ("Waraxe", (-12., 33., 0.))):
+            paths = [root/f"{cat} Paired{i}"/"DW1HM1HM_PowerAttack.hkx" for i in (1, 2, 3)]
+            paths.append(root/f"{cat} Paired1"/"1HMLeftHand_AttackForwardSprint.hkx")
+            jump = root/f"{cat} Pair Jump"/"TSW"
+            paths.extend(jump/f"{name}.hkx" for name in
+                         ("JumpAttackLight", "STB_JumpAttackLandLight", "STB_JumpAttackLandLightShort"))
+            for path in paths:
+                clip = Clip(path.read_bytes())
+                still = [ORIGIN]*clip.frames
+                def pose(bone, t):
+                    return frame_at(clip, {"parents": parents}, still, bone, None, t)
+                for bone in (42, 43):
+                    grip = clip.local(0, bone)[:8]
+                    self.assertTrue(all(clip.local(i, bone)[:8] == grip for i in range(clip.frames)), path)
+                errors, warnings, hits = timeline(clip, classify(path))
+                self.assertFalse(errors or warnings, path)
+                self.assertEqual(len(hits), 0 if classify(path) == "short" else 2)
+                for _, side, _, start, end, *_ in hits:
+                    weapon = 42 if side == "L" else 43
+                    sweep = (apply(pose(weapon, start + (end-start)*i/60), head) for i in range(61))
+                    self.assertTrue(any(abs(x) <= 19 and y >= 70 and 34 <= z <= 112
+                                        for x, y, z in sweep), (path, side))
+                # Check changes in wrist acceleration after the strike, well
+                # outside the cutting arc. Include the short landing itself.
+                recovery = round(max((h[4] for h in hits), default=0)/clip.dt) + 6
+                for hand in (38, 39):
+                    points = [pose(hand, i*clip.dt)[0] for i in range(recovery, clip.frames)]
+                    for _ in range(3):
+                        points = [tuple(y-x for x, y in zip(a, b)) for a, b in zip(points, points[1:])]
+                    self.assertLess(max(map(math.dist, points, [ORIGIN]*len(points))), 4.5, (path, hand))
+
+
 class TimingTests(unittest.TestCase):
     def test_equal_counts_wrong_hand(self):
         c = sample([(t, "HitFrame.Left" if tag == "HitFrame" else tag) for t, tag in swing()])

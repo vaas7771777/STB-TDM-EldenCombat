@@ -151,6 +151,36 @@ def folder(cat, suffix):
     return dest
 
 
+def fit_short_weapon(cat, name, data):
+    """Final pass on the serialized keys, after retiming and jump stitching."""
+    from hkx_audit import classify, timeline
+    import short_weapon_fit as short
+    clip = Clip(data)
+    kind = classify(Path(name))
+    phase = 'run' if name == RUN else 'full' if kind == 'landing' else kind
+    errors, warnings, hits = timeline(clip, kind)
+    if errors or warnings or (phase == 'short') != (not hits):
+        raise ValueError((name, errors, warnings, hits))
+    x = rows(clip)
+    x[:, a.SHIELD, :3], x[:, a.SHIELD, 4:8] = a.shield_transform(cat, cat)
+    q = short.fit(cat, x[:, :, :3], x[:, :, 4:8], hits, clip.dt, geometry(cat), phase)
+    tracks = short.JOINTS + z.TWIST + [u.WEAPON]
+    if (cat == 'Waraxe' and phase == 'run') or short.smooth_return(cat, phase, x[:, :, :3], x[:, :, 4:8]):
+        tracks += z.CHEST + z.CLAVICLES
+    out = bytearray(data)
+    pose = np.frombuffer(Clip(out).pose, '<f4').reshape(clip.frames, clip.tracks, 12)
+    pose[:, tracks, 4:8] = q[:, tracks]
+    result = rows(Clip(out))
+    result[:, a.SHIELD] = x[:, a.SHIELD]
+    pos, rot = result[:, :, :3], result[:, :, 4:8]
+    z.check_shoulders(pos, rot)
+    low = inspect_pose(cat, pos, rot, 8)[1].min(0)
+    if not np.all(low[:4] >= -.15) or Clip(out).events != clip.events:
+        raise ValueError((cat, name, low))
+    print('Short weapon', cat, name, low.round(3), flush=True)
+    return out
+
+
 def emit(path,pos,rot,duration,events):
     from hkx_audit import classify,timeline
     cat=path.relative_to(STAGE/OAR).parts[0].split()[0]
@@ -169,6 +199,8 @@ def emit(path,pos,rot,duration,events):
     assert np.all(low[:4]>=-.15), (path,low)
     events = sorted(events,key=lambda e:e[0])
     b.write_hkx(path,pos,u.stable_signs(u.unit(rot)),duration,events)
+    if cat in ('Waraxe', 'Mace'):
+        path.write_bytes(fit_short_weapon(cat, path.name, path.read_bytes()))
     clip = Clip(path.read_bytes())
     errors,warnings,hits = timeline(clip,classify(path))
     assert not errors and not warnings, (path,errors,warnings)
