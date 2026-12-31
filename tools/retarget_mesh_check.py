@@ -80,6 +80,8 @@ def run(args):
         if args.action and action.name not in args.action:
             continue
         preferred = '2HM_AttackRight' if action.name in ('Light1', 'Light3') else '2HM_AttackLeft'
+        if args.category == 'Battleaxe':
+            preferred = preferred.replace('2HM_', '2HW_')
         rel = min((p for p in paths if not p.stem.endswith('Intro')),
                   key=lambda p: (p.stem != preferred, len(p.name), p.name))
         clip, x, digest = loaded[action.name] = read(args.root/rel)
@@ -87,11 +89,17 @@ def run(args):
         result = measure(mesh, geometry, interpolate(x, indices))
         report[action.name] = dict(path=rel.as_posix(), sha256=digest, **result)
         print(args.body, action.name, result['n'], result['collisions'], flush=True)
-    if args.category == 'Greatsword':
+    if args.category in ('Greatsword', 'Battleaxe'):
         # Replay the measured slow-motion transition and sample the same range
         # of offsets from the combo window on the other steps.
-        for first, second in [('Light1', 'Light2'), ('Light2', 'Light3'), ('Light3', 'Light4'),
-                              ('Heavy1', 'Heavy2'), ('Heavy1Charge', 'Heavy2Charge')]:
+        chains = [('Light1', 'Light2'), ('Light2', 'Light3'), ('Light3', 'Light4'),
+                  ('Heavy1', 'Heavy2'), ('Heavy1Charge', 'Heavy2Charge')]
+        if args.category == 'Battleaxe':
+            chains.extend((src, dst) for src in loaded for dst in loaded
+                          if (src.startswith('Light') and dst in ('Heavy1', 'Heavy1Charge'))
+                          or (src.startswith(('Heavy', 'Run')) and dst == 'Light1'))
+            chains.extend([('Heavy1', 'Heavy2Charge'), ('Heavy1Charge', 'Heavy2')])
+        for first, second in chains:
             if first not in loaded or second not in loaded:
                 continue
             begin = min(loaded[first][0].times('AttackWinStart', 'AttackWinStartLeft'))

@@ -179,6 +179,23 @@ def continuous_twists(rot):
                 rot[:, target] = ER.qmul(u.qexp(angle[:, None]*scale*axis), rest[target, 4:8])
 
 
+def swivel(pos, rot, side, degrees, shoulder=False):
+    """Reposition an elbow around the shoulder-wrist axis, preserving both hand transforms.
+
+    With shoulder=True the clavicle also moves. Always check final shoulder
+    bounds and the skinned mesh after this operation.
+    """
+    clav, upper, fore, hand = u.ARMS[side]
+    base = clav if shoulder else upper
+    p, g = ER.fk(ER.S_PARENTS, pos, rot)
+    axis = u.unit(p[:, hand]-p[:, base])
+    delta = u.qexp(axis*np.radians(np.asarray(degrees).reshape(-1, 1)))
+    start = ER.qmul(ER.qinv(g[:, ER.S_PARENTS[base]]), delta)
+    rot[:, base] = ER.qmul(start, g[:, base])
+    rot[:, hand] = ER.qmul(ER.qinv(ER.qmul(delta, g[:, fore])), g[:, hand])
+    continuous_twists(rot)
+
+
 def stabilize_arm_recovery(source, solved, first, last):
     """Bridge the IK offset across a quiet interval using the source motion.
 
@@ -336,6 +353,10 @@ def write(source, target, solved, canonical):
 
 def build(job):
     action, paths, seed_root, out, iterations = job
+    if action.category == 'Battleaxe':
+        import retarget_battleaxe as axe
+        if action.name in axe.ACTIONS:
+            return axe.build(action.name, out)
     preferred = '2HM_AttackRight' if action.name in ('Light1', 'Light3') else '2HM_AttackLeft'
     main = min((p for p in paths if 'Intro' not in p.stem), key=lambda p: (p.stem != preferred, len(p.name), p.name))
     profile = json.loads(PROFILES.read_text(encoding='utf-8'))[action.category]

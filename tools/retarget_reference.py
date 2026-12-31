@@ -131,6 +131,13 @@ def orientation_errors(pose, source_rot, clock, clip):
 
 def compare(action, rel, paths, joints, clips):
     key = action.source
+    base = Clip(paths["active"].read_bytes())
+    clock = None
+    if action.category == "Battleaxe":
+        import retarget_battleaxe as axe
+        if action.name in axe.ACTIONS:
+            move, clock, _ = axe.timeline(action.name, base)
+            key = move["source"]
     blend, bevy = clips[key]
     frames = er.frames_of(key)
     ep, eq = er.er_globals(key, frames)
@@ -140,7 +147,6 @@ def compare(action, rel, paths, joints, clips):
     if not np.all(delta < .0001):
         raise ValueError(f"{key}: Bevy and c0000 positions differ by {delta.max():.6g} m")
     _, raw = er.retarget(key, frames, u.legacy.cal)
-    base = Clip(paths["active"].read_bytes())
 
     def read(c):
         values = np.frombuffer(c.pose, "<f4").reshape(c.frames, c.tracks, 12).astype(float)
@@ -151,7 +157,18 @@ def compare(action, rel, paths, joints, clips):
         return values
 
     rows = read(base)
-    times, match = alignment(rows, raw)
+    if clock is None:
+        times, match = alignment(rows, raw)
+    else:
+        # A piecewise clock follows the EC hit and cancel markers, including
+        # charge holds. Reject obsolete greataxe templates on the same path.
+        times = clock
+        legs = u.interpolate(raw[:, a.LEGS], times, True)
+        error = er.angle(er.qmul(er.qinv(legs), u.unit(rows[:, a.LEGS, 4:8])))
+        match = {"clock": "battleaxe", "median_deg": float(np.median(error)),
+                 "p95_deg": float(np.percentile(error, 95))}
+        if match["p95_deg"] > .1:
+            raise ValueError(f"{rel}: inconsistent retimed leg tracks {match}")
     metrics = {"ER": measures(u.interpolate(ep, times), er.E_IDX)}
     # Isolate the previous all-or-nothing shoulder adjustment before hand IK.
     # This counterfactual uses the same local translations and no smoothing.
