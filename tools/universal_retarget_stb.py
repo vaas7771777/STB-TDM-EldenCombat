@@ -353,10 +353,6 @@ def write(source, target, solved, canonical):
 
 def build(job):
     action, paths, seed_root, out, iterations = job
-    if action.category == 'Battleaxe':
-        import retarget_battleaxe as axe
-        if action.name in axe.ACTIONS:
-            return axe.build(action.name, out)
     preferred = '2HM_AttackRight' if action.name in ('Light1', 'Light3') else '2HM_AttackLeft'
     main = min((p for p in paths if 'Intro' not in p.stem), key=lambda p: (p.stem != preferred, len(p.name), p.name))
     profile = json.loads(PROFILES.read_text(encoding='utf-8'))[action.category]

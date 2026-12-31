@@ -1,6 +1,8 @@
 # Двуручные атаки Elden Combat · 27 декабря 2026
 
-## Секиры Battleaxe · 31 декабря 2026
+## Архивный эксперимент с алебардой для Battleaxe · 31 декабря 2026
+
+По итогам игровой проверки в сборку возвращены все исходные клипы секир из 6122069. Универсальный ретаргетер и сравнение с оригиналом снова используют обычный набор Battleaxe. Описанный ниже профиль оставлен только для отдельного эксперимента.
 
 Наземные атаки используют единый хват с левой ладонью впереди. При смешивании алебарды с прежними силовыми атаками секиры руки менялись местами, а древко пересекало корпус. Поэтому заменены все 10 наземных действий, включая входы и направления, всего 166 HKX. Прыжок и приземление остались прежними. Приведённые ниже результаты прежних проб с Battleaxe относятся к старым файлам.
 
@@ -13,12 +15,11 @@
 
 Решатель сохраняет поправку плеч Skyrim. Профиль стальной секиры задаёт неподвижный хват правой кисти, предел сдвига левой по древку и цель для кромки лезвия. Для силовых атак поворот локтя вокруг линии от плеча до кисти освобождает место у подмышки без смещения ладони. Проверка между ключами с шагом 1/8 дала максимальное отклонение центра ладони от оси 0,303 единицы и угла хвата 2,2°. В момент HitFrame отклонение направления древка от калиброванного оригинала не превышало 6,04°.
 
-Кривая времени привязана к прежним HitFrame и AttackWinStart. Перемещение animmotion пересчитано по тем же отсчётам Rust, поэтому длина шага изменилась. Длительности, число попаданий, аннотации боя и параметры урона сохранены. Для сборки через универсальный ретаргетер используйте Python Blender в рабочем окружении STB. Этот профиль рассчитывается заново без внешнего начального приближения.
+Кривая времени привязана к прежним HitFrame и AttackWinStart. Перемещение animmotion пересчитано по тем же отсчётам Rust, поэтому длина шага изменилась. Длительности, число попаданий, аннотации боя и параметры урона сохранены. Отдельная экспериментальная сборка запускается через Python Blender в рабочем окружении STB.
 
 ```text
-python tools/universal_retarget_stb.py --class Battleaxe --action Light1 Light2 Light3 Light4 Heavy1 Heavy2 Heavy1Charge Heavy2Charge RunLight RunHeavy --out build/axe-check
-python tools/retarget_reference.py --class Battleaxe --profile "STB Pandora" --out build/axe-reference.json
-blender -b --factory-startup --python-exit-code 1 --python tools/retarget_mesh_check.py -- --root build/axe-check --class Battleaxe --action Light1 Light2 Light3 Light4 Heavy1 Heavy2 Heavy1Charge Heavy2Charge RunLight RunHeavy --body male_1 --output build/axe-male_1.json
+python tools/retarget_battleaxe.py
+blender -b --factory-startup --python-exit-code 1 --python tools/retarget_mesh_check.py -- --root build/halberd-axe/stage --class Battleaxe --action Light1 Light2 Light3 Light4 Heavy1 Heavy2 Heavy1Charge Heavy2Charge RunLight RunHeavy --body male_1 --output build/axe-male_1.json
 ```
 
 Для проверки геометрии повторите запуск с male_0, female_0, female_1, UBE_0 и UBE_1. Проверка включает полукадры и 21 пару переходов с тремя смещениями от окна комбо, по 4 663 позы на модель. Фактическое смешивание в игре зависит от поведения графа и ввода игрока.

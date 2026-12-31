@@ -111,60 +111,6 @@ class ShortWeaponTests(unittest.TestCase):
                     self.assertLess(max(map(math.dist, points, [ORIGIN]*len(points))), 4.5, (path, hand))
 
 
-class BattleaxeTests(unittest.TestCase):
-    def test_ground_cuts(self):
-        parents = {0: -1, 4: 0, 24: 4, 25: 24, 26: 25, 27: 26, 28: 27, 29: 28, 38: 29,
-                   30: 26, 31: 30, 32: 31, 39: 32, 43: 39}
-        root = ROOT/"mods/Elden Combat"/OAR
-        axe = root/"Battleaxe"
-        checks = []
-        for i in range(1, 5):
-            folder = axe if i == 1 else root/f"Battleaxe Light{i}"
-            paths = [p for p in folder.glob("2HW_*.hkx") if "Power" not in p.stem and "Sprint" not in p.stem]
-            self.assertEqual(len(paths), 36)
-            main = Clip((folder/"2HW_AttackRight.hkx").read_bytes())
-            for path in paths:
-                c = Clip(path.read_bytes())
-                if path.stem.endswith("Intro"):
-                    self.assertEqual(bytes(c.pose), bytes(main.pose[:48*99])*c.frames)
-                else:
-                    self.assertEqual(c.pose_id, main.pose_id)
-            checks.append(main)
-        for suffix in ("", " Heavy1 Charge", " Heavy2", " Heavy2 Charge"):
-            clips = [Clip(p.read_bytes()) for p in (root/("Battleaxe"+suffix)).glob("2HW_AttackPower*.hkx")
-                     if "Sprint" not in p.stem]
-            self.assertEqual(len(clips), 5)
-            self.assertEqual(len({c.pose_id for c in clips}), 1)
-            checks.append(clips[0])
-        for kind in ("", "Power"):
-            checks.append(Clip((axe/f"2HW_Attack{kind}ForwardSprint.hkx").read_bytes()))
-        # Steel battleaxe in weapon space, using the calibrated left palm.
-        grip = checks[0].local(0, 43)[:8]
-        for c in checks:
-            hit, = c.times("HitFrame")
-            still = [ORIGIN]*c.frames
-            weapon = frame_at(c, {"parents": parents}, still, 43, None, hit)
-            x, y, z = apply(weapon, (-17., 42., 0.))
-            self.assertTrue(abs(x) < 16 and y > 62 and 34 < z < 113, (x, y, z))
-            self.assertTrue(all(c.local(i, 43)[:8] == grip for i in range(c.frames)))
-            for i in range(2*c.frames-1):
-                t = i*c.dt/2
-                hand = frame_at(c, {"parents": parents}, still, 38, None, t)
-                weapon = frame_at(c, {"parents": parents}, still, 43, None, t)
-                palm = apply(hand, (.541696, -3.381642, 6.747710))
-                axis = apply(weapon, (0., 1., 0.))
-                along = sum((p-o)*(a-o) for p, a, o in zip(palm, axis, weapon[0]))
-                self.assertTrue(-4 < along < 18, (i, along))
-                self.assertLess(math.dist(palm, apply(weapon, (0., along, 0.))), .35, i)
-            end, = c.times("Collision_AttackEnd")
-            for hand in (38, 39):
-                points = [frame_at(c, {"parents": parents}, still, hand, None, j*c.dt)[0]
-                          for j in range(round(end/c.dt)+6, c.frames)]
-                for _ in range(3):
-                    points = [tuple(y-x for x, y in zip(a, b)) for a, b in zip(points, points[1:])]
-                self.assertLess(max(math.dist(p, ORIGIN) for p in points), 2.5)
-
-
 class TimingTests(unittest.TestCase):
     def test_equal_counts_wrong_hand(self):
         c = sample([(t, "HitFrame.Left" if tag == "HitFrame" else tag) for t, tag in swing()])
