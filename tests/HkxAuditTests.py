@@ -75,6 +75,39 @@ class PairedKatanaTests(unittest.TestCase):
 
 
 class ShortWeaponTests(unittest.TestCase):
+    def test_paired_mace_tilt_and_axe_finish(self):
+        parents = {0: -1, 4: 0, 24: 4, 25: 24, 26: 25, 27: 26, 28: 27, 29: 28, 38: 29,
+                   30: 26, 31: 30, 32: 31, 39: 32, 42: 38, 43: 39}
+        # Vanilla DW_ShieldAdjustment supplies the left-hand transform at runtime.
+        shield = local((0., -2.43454, 7.15921), (.405542, -.405542, -.578951, -.579558))
+        cal = dict(parents=parents, names={k: "Shield" if k == 42 else "" for k in parents})
+        root = ROOT/"mods/Elden Combat"/OAR
+        def combo(folder):
+            return Clip((root/folder/"DW1HM1HM_PowerAttack.hkx").read_bytes())
+
+        def weapon(c, bone, t):
+            return frame_at(c, cal, [ORIGIN]*c.frames, bone, shield, t)
+
+        for step, start, end, lateral, elevation in ((2, 20, 34, 20, 65), (2, 65, 86, 23, 45),
+                                                      (3, 75, 97, 32, 55)):
+            c = combo(f"Mace Paired{step}")
+            poses = [weapon(c, 42, j*c.dt) for j in range(start, end+1)]
+            self.assertLess(sum(apply(p, (.5, 42., 0.))[0] for p in poses)/len(poses), lateral)
+            self.assertLess(max(apply(p, (0., 1., 0.))[2]-p[0][2] for p in poses),
+                            math.sin(math.radians(elevation)))
+
+        c = combo("Waraxe Paired3")
+        for hand, bone, tag in ((38, 42, "HitFrame.Left"), (39, 43, "HitFrame")):
+            for j in range(c.frames):
+                x, y = c.local(j, hand)[4:6]
+                self.assertGreater(1-2*(x*x+y*y), math.cos(math.radians(40)))
+            hit, = c.times(tag)
+            blade = (-12., 33., 0.)
+            x, y, z = apply(weapon(c, bone, hit), blade)
+            self.assertTrue(abs(x) < 31 and y > 67 and 39 < z < 85, (x, y, z))
+            points = [apply(weapon(c, bone, j*c.dt), blade) for j in range(76, 102)]
+            self.assertGreater(sum(map(math.dist, points, points[1:])), 23 if bone == 42 else 13)
+
     def test_paired_grip_and_sweep(self):
         parents = {0: -1, 4: 0, 24: 4, 25: 24, 26: 25, 27: 26, 28: 27, 29: 28, 38: 29,
                    30: 26, 31: 30, 32: 31, 39: 32, 42: 38, 43: 39}

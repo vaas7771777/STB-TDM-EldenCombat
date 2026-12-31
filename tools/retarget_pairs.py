@@ -151,7 +151,7 @@ def folder(cat, suffix):
     return dest
 
 
-def fit_short_weapon(cat, name, data):
+def fit_short_weapon(cat, name, data, step=None):
     """Final pass on the serialized keys, after retiming and jump stitching."""
     from hkx_audit import classify, timeline
     import short_weapon_fit as short
@@ -170,6 +170,13 @@ def fit_short_weapon(cat, name, data):
     out = bytearray(data)
     pose = np.frombuffer(Clip(out).pose, '<f4').reshape(clip.frames, clip.tracks, 12)
     pose[:, tracks, 4:8] = q[:, tracks]
+    if step is not None:
+        # Match the in-game precision before refining the actual combo step.
+        rot = pose[:, :, 4:8].astype(float)
+        rot[:, a.SHIELD] = x[:, a.SHIELD, 4:8]
+        fitted = short.refine_combo(cat, step, x[:, :, :3], rot, hits, clip.dt, geometry(cat))
+        changed = short.JOINTS[:3] + z.TWIST[:4] if cat == 'Mace' and step == 3 else tracks
+        pose[:, changed, 4:8] = fitted[:, changed]
     result = rows(Clip(out))
     result[:, a.SHIELD] = x[:, a.SHIELD]
     pos, rot = result[:, :, :3], result[:, :, 4:8]
@@ -200,7 +207,8 @@ def emit(path,pos,rot,duration,events):
     events = sorted(events,key=lambda e:e[0])
     b.write_hkx(path,pos,u.stable_signs(u.unit(rot)),duration,events)
     if cat in ('Waraxe', 'Mace'):
-        path.write_bytes(fit_short_weapon(cat, path.name, path.read_bytes()))
+        step = int(path.parent.name.rsplit('Paired', 1)[1]) if path.name == CW else None
+        path.write_bytes(fit_short_weapon(cat, path.name, path.read_bytes(), step))
     clip = Clip(path.read_bytes())
     errors,warnings,hits = timeline(clip,classify(path))
     assert not errors and not warnings, (path,errors,warnings)

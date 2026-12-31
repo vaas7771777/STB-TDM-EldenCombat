@@ -135,7 +135,6 @@ def smooth_return(cat, phase, pos, rotations):
 
 
 def fit(cat, pos, rotations, hits, dt, geometry, phase, verbose=False):
-    n = len(pos)
     raw = rigid_grip(cat, rotations)
     # Dampen isolated wrist and elbow excursions. Keep the jump boundary.
     for _ in range(2):
@@ -162,20 +161,133 @@ def fit(cat, pos, rotations, hits, dt, geometry, phase, verbose=False):
             r = raw[-16:, joints]
             raw[-15:-1, joints] = u.unit(.25*r[:-2]+.5*r[1:-1]+.25*r[2:])
     goal = targets(cat, pos, rotations, hits, dt)
+    return optimize(cat, pos, raw, goal, geometry, phase, verbose, ShortFit, JOINTS)
+
+
+def carry_targets(cat, step, pos, rotations, hits, dt):
+    """Refine the short weapon follow-through on the already fitted pose."""
+    p, q = er.fk(er.S_PARENTS, pos, rotations)
+    time = np.arange(len(pos))
+    def band(lo, hi, pad):
+        dist = np.maximum(0., np.maximum(lo-time, time-hi))
+        return .5+.5*np.cos(np.pi*np.minimum(1., dist/pad))
+    targets = []
+    for mark, side, _, begin, end, *_ in hits:
+        if cat == 'Mace' and side == 'R':
+            continue
+        bone = SHIELD if side == 'L' else u.WEAPON
+        head = p[:, bone]+er.qrot(q[:, bone], HEAD[cat])
+        axis = er.qrot(q[:, bone], SHAFT)
+        weight = np.exp(-.5*((time-(mark/dt-2))/3.2)**2)
+        direction = u.unit(np.gradient(head, axis=0))
+        aim = axis.copy()
+        goal = head.copy()
+        if cat == 'Mace':
+            # -X is left when seen from behind. Tilt in actor space even
+            # when the torso turns through a full revolution.
+            if step == 2:
+                lean = band(17, 40, 13)
+                settle = band(64, 86, 11)
+                aim += lean[:, None]*[-.23, -.46, -.09]
+            else:
+                settle = band(70, 97, 13)
+                # Clear the back of the head during the inverted sweep.
+                aim += band(23, 26, 7)[:, None]*[0., -.12, .04]
+            aim += settle[:, None]*[-.22, -.35, -.15]
+            aim = u.unit(aim)
+            if step == 2:
+                # The shaft passes close to vertical in the wind-up. Keep
+                # enough depth to avoid pointing straight up as it turns.
+                w = band(24, 34, 8)
+                aim[:, 1] = (1-w)*aim[:, 1]+w*np.minimum(aim[:, 1], -.51)
+                aim = u.unit(aim)
+            goal += (aim-axis)*HEAD[cat][1]
+        else:
+            # Let the steel heads keep moving past the diagonal cut. Extend
+            # toward contact only during the sweep, then fold the elbows.
+            contact = mark/dt
+            centre = np.exp(-.5*((time-contact+.6)/3.3)**2)
+            offset = np.array([-.78, 0., 0.])*u.interpolate(head, np.array([contact]))[0]
+            offset += [0., 13., 12.]
+            goal += centre[:, None]*offset
+            direction = u.unit(np.gradient(goal, axis=0))
+            weight = np.maximum(weight, centre)
+            if side == 'L':
+                goal += band(78, 80, 18)[:, None]*[1., -8., -16.]
+                goal += band(96, 98, 16)[:, None]*[-10., 4., -9.]
+            else:
+                goal += band(76, 80, 17)[:, None]*[17., 4., -14.]
+                goal += band(95, 98, 16)[:, None]*[5., 8., -7.]
+        targets.append((side, bone, goal, aim, direction, weight))
+    return targets
+
+
+class CarryFit(ShortFit):
+    def features(self, ids, delta):
+        p, q = self.fk(ids, delta)
+        result = []
+        for side, bone, goal, aim, direction, weight in self.targets:
+            j = self.mapping[bone]
+            head = p[..., j, :]+er.qrot(q[..., j, :], HEAD[self.cat])
+            axis = er.qrot(q[..., j, :], SHAFT)
+            upper, fore, hand = [self.mapping[b] for b in u.ARMS[side][1:]]
+            wrist = p[..., hand, :]
+            elbow = p[..., fore, :]
+            local_hand = u.ARMS[side][-1]
+            local = er.qmul(self.raw[ids, None, local_hand], u.qexp(delta[..., self.slot[local_hand], :]))
+            bend = 1-2*np.sum(local[..., :2]**2, axis=-1, keepdims=True)
+            w = weight[ids, None, None]
+            if self.cat == 'Mace':
+                result.extend([(axis-aim[ids, None])*15, (head-goal[ids, None])*.13,
+                               (wrist-self.initial[ids, None, hand])/3.,
+                               (elbow-self.initial[ids, None, fore])/3.,
+                               np.maximum(0, .74-bend)*14.])
+            else:
+                reach = u.norm(wrist-p[..., upper, :])[..., None]
+                cosine = np.sum(axis*u.unit(wrist-elbow), axis=-1, keepdims=True)
+                edge = er.qrot(q[..., j, :], EDGE)
+                result.extend([(head-goal[ids, None])*(.15+.26*w),
+                               (edge-direction[ids, None])*w*8.5,
+                               (wrist-self.initial[ids, None, hand])/6.,
+                               (elbow-self.initial[ids, None, fore])/7.,
+                               np.maximum(0, reach-35.3-w*1.35)*1.9,
+                               np.maximum(0, .85-bend)*20.,
+                               np.maximum(0., cosine-.73)*11.])
+        return np.concatenate(result, axis=-1)
+
+
+def refine_combo(cat, step, pos, rotations, hits, dt, geometry):
+    if (cat, step) not in (('Mace', 2), ('Mace', 3), ('Waraxe', 3)):
+        return rotations
+    goal = carry_targets(cat, step, pos, rotations, hits, dt)
+    joints = JOINTS[:3] if cat == 'Mace' else JOINTS
+    q = optimize(cat, pos, rotations, goal, geometry, 'ground', False, CarryFit, joints)
+    if cat == 'Mace' and step == 2:
+        # Keep the right weapon still relative to its original path. Move
+        # only the elbow clear of the axillary fold on the final keys.
+        from universal_retarget_stb import swivel
+        tail = np.maximum(0., np.arange(len(pos))-(len(pos)-13))/8
+        swivel(pos, q, 'R', -3.*np.sin(np.pi*.5*np.minimum(1., tail))**2)
+        q = u.stable_signs(u.unit(q))
+    return q
+
+
+def optimize(cat, pos, raw, goal, geometry, phase, verbose, solver_class, joints):
+    n = len(pos)
     grip = u.Grip((-20, 20), geometry, None, geometry, weapon_limb_checks=True)
-    names = [er.S_NAMES[j] for j in JOINTS]
+    names = [er.S_NAMES[j] for j in joints]
     def make(t):
         p = u.interpolate(pos, t)
         q = u.interpolate(raw, t, True)
-        s = ShortFit(p, q, q, grip, np.zeros(len(t)), np.zeros((len(t), 3)),
+        s = solver_class(p, q, q, grip, np.zeros(len(t)), np.zeros((len(t), 3)),
                      body_envelope(), joint_names=names, clavicle_prior=0.)
         s.cat = cat
         return s
     solver = make(np.arange(n))
     solver.targets = goal
     solver.initial = er.fk(er.S_PARENTS, pos, raw)[0][:, solver.order]
-    dim = 3*len(JOINTS)
-    bump = np.vstack([np.zeros(dim), np.eye(dim)*.0001]).reshape(-1, len(JOINTS), 3)
+    dim = 3*len(joints)
+    bump = np.vstack([np.zeros(dim), np.eye(dim)*.0001]).reshape(-1, len(joints), 3)
     ids = np.arange(n)
     B = basis(n, 4)
     if phase == 'air':
@@ -210,9 +322,9 @@ def fit(cat, pos, rotations, hits, dt, geometry, phase, verbose=False):
         if subdiv > 1:
             # Interpolate the solved keys as Havok does. Interpolating a
             # rotation and its correction separately misses fast crossings.
-            solved = solver.rotations(delta)[:, JOINTS]
+            solved = solver.rotations(delta)[:, joints]
             actual = u.interpolate(solved, tt, True)
-            d = u.qlog(er.qmul(er.qinv(dense.raw[:, JOINTS]), actual))[:, None]
+            d = u.qlog(er.qmul(er.qinv(dense.raw[:, joints]), actual))[:, None]
         body, other, limbs = dense.contacts(np.arange(len(tt)), d)
         low = np.array([body.min(), other.min(), limbs.min()])
         if verbose:
