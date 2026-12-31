@@ -192,10 +192,15 @@ def check():
         assert wins("dw1hm1hm_powerattack.hkx", (katana, katana), values) == root / f"Kw Katana Paired{step}"
         checked += 1
     clubs = [(4, None, fid) for fid in ("16DDB", "16DDF", "17765", "19945")]
+    idle_rules, idle_files = configs[root / "Mace Paired Idle"]
+    assert idle_files == ["dw1hm1hmidle.hkx"]
     assert INI["mace"].getint("Paired") == INI["waraxe"].getint("Paired") == 3
     for right in [AXE, MACE, *clubs]:
         for left in [AXE, MACE, *clubs]:
             hands = (right, left)
+            assert all(matches(c, hands, {}) for c in idle_rules) == (hands == (MACE, MACE))
+            assert not all(matches(c, hands, {}, False) for c in idle_rules)
+            checked += 1
             types = ["Waraxe" if item == AXE else "Mace" for item in hands]
             group = "Club" if right in clubs and left in clubs else types[0]
             attack, jump = group, group + " Pair Jump"

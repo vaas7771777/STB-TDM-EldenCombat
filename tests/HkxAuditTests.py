@@ -75,6 +75,39 @@ class PairedKatanaTests(unittest.TestCase):
 
 
 class ShortWeaponTests(unittest.TestCase):
+    def test_paired_spine_and_elbow_limits(self):
+        root = ROOT/"mods/Elden Combat"/OAR
+        spine = {"parents": {0: -1, 4: 0, 24: 4, 25: 24, 26: 25}}
+        combo = "DW1HM1HM_PowerAttack.hkx"
+        sprint = "1HMLeftHand_AttackForwardSprint.hkx"
+        actions = [(f"{cat} Paired{i}", combo) for cat in ("Mace", "Waraxe") for i in (1, 2, 3)]
+        actions.extend([("Mace Paired1", sprint), ("Waraxe Paired1", sprint)])
+        for folder, name in actions:
+            c = Clip((root/folder/name).read_bytes())
+            still = [ORIGIN]*c.frames
+            axe = folder.startswith("Waraxe")
+            for j in range(c.frames):
+                chest = frame_at(c, spine, still, 26, None, j*c.dt)
+                elevation = apply(chest, (0., 1., 0.))[2]-chest[0][2]
+                self.assertLess(elevation, math.sin(math.radians(20 if axe else 14)), (folder, name, j))
+                if axe or name == sprint:
+                    for bone in (29, 32):
+                        # The native elbow folds around -X, moving +Z toward +Y.
+                        q = c.local(j, bone)[4:8]
+                        x, y, z = apply((ORIGIN, q, SCALE), (0., 0., 1.))
+                        self.assertLess(abs(x), .16 if axe else .06, (folder, j, bone))
+                        self.assertGreater(y, .10, (folder, j, bone))
+                        self.assertGreater(z, math.cos(math.radians(108)), (folder, j, bone))
+                        if folder == "Waraxe Paired3" and j == 56:
+                            self.assertGreater(z, math.cos(math.radians(22)))
+
+    def test_paired_mace_idle_loop(self):
+        path = ROOT/"mods/Elden Combat"/OAR/"Mace Paired Idle"/"dw1hm1hmidle.hkx"
+        c = Clip(path.read_bytes())
+        self.assertEqual((c.duration, c.frames, c.events), (9., 271, []))
+        stride = c.tracks*48
+        self.assertEqual(c.pose[:stride], c.pose[-stride:])
+
     def test_paired_mace_tilt_and_axe_finish(self):
         parents = {0: -1, 4: 0, 24: 4, 25: 24, 26: 25, 27: 26, 28: 27, 29: 28, 38: 29,
                    30: 26, 31: 30, 32: 31, 39: 32, 42: 38, 43: 39}

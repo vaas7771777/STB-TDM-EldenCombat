@@ -177,6 +177,14 @@ def fit_short_weapon(cat, name, data, step=None):
         fitted = short.refine_combo(cat, step, x[:, :, :3], rot, hits, clip.dt, geometry(cat))
         changed = short.JOINTS[:3] + z.TWIST[:4] if cat == 'Mace' and step == 3 else tracks
         pose[:, changed, 4:8] = fitted[:, changed]
+    action = 'run' if phase == 'run' else step
+    if cat in ('Mace', 'Waraxe') and action in (1, 2, 3, 'run'):
+        import paired_anatomy
+        rot = pose[:, :, 4:8].astype(float)
+        rot[:, a.SHIELD] = x[:, a.SHIELD, 4:8]
+        fitted = paired_anatomy.apply(cat, action, x[:, :, :3], rot, hits, clip.dt, geometry(cat))
+        changed = short.JOINTS + z.TWIST + z.CHEST + [35, 36]
+        pose[:, changed, 4:8] = fitted[:, changed]
     result = rows(Clip(out))
     result[:, a.SHIELD] = x[:, a.SHIELD]
     pos, rot = result[:, :, :3], result[:, :, 4:8]
@@ -220,6 +228,12 @@ def emit(path,pos,rot,duration,events):
 
 
 def ground(cat):
+    if cat == 'Mace':
+        import paired_anatomy
+        idle = OAR/'Mace Paired Idle'
+        (STAGE/idle).mkdir(parents=True, exist_ok=True)
+        (STAGE/idle/'config.json').write_bytes((MOD/idle/'config.json').read_bytes())
+        paired_anatomy.build_idle(STAGE/idle/'dw1hm1hmidle.hkx')
     index, run = SETS[cat]
     steps = [er.action(index, action, False) for action in ACTIONS[:3]]
     left = np.array([d['cancel_left'] for d in steps])
