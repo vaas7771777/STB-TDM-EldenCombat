@@ -179,6 +179,32 @@ def continuous_twists(rot):
                 rot[:, target] = ER.qmul(u.qexp(angle[:, None]*scale*axis), rest[target, 4:8])
 
 
+def stabilize_arm_recovery(source, solved, first, last):
+    """Bridge the IK offset across a quiet interval using the source motion.
+
+    Independent clearance solves can alternate between two valid poses.
+    Keep the animation underneath the correction, and ease only the offset
+    between trusted keys. Include one lead-in sample to soften the join.
+    """
+    if source.shape != solved.shape or not 1 < first < last - 1 < len(solved) - 1:
+        raise ValueError('Invalid recovery interval')
+    out = solved.copy()
+    anchors = np.array([first, last])[:, None]
+    offset = u.qlog(ER.qmul(solved[anchors, ARM], ER.qinv(source[anchors, ARM])))
+    keys = np.arange(first + 1, last)
+    t = (keys - first) / (last - first)
+    w = t**3 * (10 + t * (-15 + 6*t))
+    correction = offset[0] + w[:, None, None] * (offset[1] - offset[0])
+    out[keys[:, None], ARM] = ER.qmul(u.qexp(correction), source[keys[:, None], ARM])
+    window = slice(first - 2, last + 1)
+    local = u.stable_signs(out[window, ARM].copy())
+    for _ in range(3):
+        local[1:-1] = u.unit(.25*local[:-2] + .5*local[1:-1] + .25*local[2:])
+    out[first-1:last, ARM] = local[1:-1]
+    continuous_twists(out)
+    solved[first-1:last, ARM + TWIST] = out[first-1:last, ARM + TWIST]
+
+
 def approach(rows, clip, lean, yaw):
     """Bounded torso adjustment for a missed centre probe at the opening of a swing."""
     if np.hypot(lean, yaw) > 5 or len(clip.times('HitFrame')) != 1:

@@ -39,6 +39,23 @@ def swing():
 
 
 class PairedKatanaTests(unittest.TestCase):
+    def test_finisher_wrist_recovery(self):
+        clip = Clip((ROOT/"mods/Elden Combat"/OAR/"Kw Katana Paired4"/"DW1HM1HM_PowerAttack.hkx").read_bytes())
+        end, = clip.times("Collision_AttackEnd")
+        self.assertEqual(round(end/clip.dt), 56)
+        # Both wrists settle five samples after contact. Measure the path,
+        # since a shaking hand can still finish close to its starting pose.
+        parents = {0: -1, 4: 0, 24: 4, 25: 24, 26: 25, 27: 26, 28: 27,
+                   29: 28, 38: 29, 30: 26, 31: 30, 32: 31, 39: 32}
+        for hand in (38, 39):
+            poses = [frame_at(clip, {"parents": parents}, [ORIGIN]*clip.frames, hand, None, i*clip.dt)
+                     for i in range(61, clip.frames)]
+            travel = [math.dist(a[0], b[0]) for a, b in zip(poses, poses[1:])]
+            turn = [angle(a[1], b[1]) for a, b in zip(poses, poses[1:])]
+            self.assertLess(sum(turn[:10]), 14, hand)
+            self.assertLess(sum(travel[:10]) - math.dist(poses[0][0], poses[10][0]), 1, hand)
+            self.assertLess(max(travel), 2.5, hand)
+
     def test_head_step_in_model_space(self):
         # STB skeleton: root, COM, spine 0/1/2, neck, head. The pelvis is
         # a sibling of spine 0. Check the shipped clips without ER assets.

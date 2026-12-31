@@ -121,7 +121,7 @@ def shoulders(x,track):
     return u.stable_signs(u.unit(solved))[:,z.ARM+z.TWIST]
 
 
-def finish_arms(x,step):
+def finish_arms(x,step,source,clip):
     import retarget_pairs as pairs
     from retarget_pairs import a,z
     pos=x[:,:,:3].copy()
@@ -136,6 +136,10 @@ def finish_arms(x,step):
             ix=u.ARMS[side][-1]
             rot[:,ix]=er.qmul(rot[:,ix],u.qexp(w[:,None]*np.radians(ang)))
         z.continuous_twists(rot)
+        # The blades stop cutting at key 56. Once the wrists settle, do
+        # not let alternating per-key collision corrections drive them.
+        assert clip.frames == 123 and round(clip.times('Collision_AttackEnd')[0]/clip.dt) == 56
+        z.stabilize_arm_recovery(source[:,:,4:8],rot,59,75)
     low=pairs.inspect_pose('Kw Katana',pos,rot,8)[1].min(0)
     assert np.all(low[:4]>=-.15),low
     z.check_shoulders(pos,rot)
@@ -163,7 +167,7 @@ def build(dest,source,steps=range(1,5)):
         pose=np.frombuffer(clip.pose,'<f4').reshape(clip.frames,clip.tracks,12)
         pose[:,[NECK,HEAD],4:8]=u.stable_signs(u.unit(track))
         pose[:,ARM+TWIST,4:8]=shoulders(rows(clip),pose[:,[NECK,HEAD],4:8].astype(float))
-        pose[:,ARM+TWIST,4:8]=finish_arms(rows(clip),i)
+        pose[:,ARM+TWIST,4:8]=finish_arms(rows(clip),i,x,clip)
         fixed=Clip(data)
         y=rows(fixed)
         new_p,new_q=er.fk(er.S_PARENTS,y[:,:,:3],u.unit(y[:,:,4:8]))
