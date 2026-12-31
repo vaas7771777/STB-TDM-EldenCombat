@@ -37,6 +37,14 @@ namespace AttackSpeed
 		bool RemoveBonus() const { return Light() && !sneaking; }
 	};
 
+	// The DLC backhand clips have a neutral time base (60 samples/s).
+	// They share a moveset with a test sword and are not stretched like
+	// the standard dagger clips, even when the equipped record is a dagger.
+	inline constexpr float GroundReference(std::string_view moveset, float weaponReference)
+	{
+		return moveset == "erdlc_backhandblade" ? 1.f : weaponReference;
+	}
+
 	struct Rates
 	{
 		float playback;

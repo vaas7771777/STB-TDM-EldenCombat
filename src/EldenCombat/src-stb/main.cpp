@@ -667,7 +667,8 @@ namespace
 			// Замер STB при скорости 1: канал двуручного / скорость записи = 1,17.
 			// Клипы TSWElden рассчитаны на ×1,5 от записи в обычном ударе и ×1 со спринта.
 			constexpr float stbTwoHandedBase = 1.17f;
-			const float clipReference = twoHanded ? (sprint ? 1.0f : reference[type] * 1.5f) / stbTwoHandedBase : reference[type];
+			const float groundReference = moveset ? AttackSpeed::GroundReference(*moveset, reference[type]) : reference[type];
+			const float clipReference = twoHanded ? (sprint ? 1.0f : reference[type] * 1.5f) / stbTwoHandedBase : groundReference;
 			const float base = speed * clipReference / record;
 			AttackSpeed::Rates rates{ base, base };
 			std::string_view mode;
@@ -675,7 +676,7 @@ namespace
 				const auto windows = moveset ? AttackDamage::Find(*moveset) : nullptr;
 				auto timing = windows ? windows->timing : AttackSpeed::PairTiming{};
 				float average = record;
-				float leftReference = reference[type];
+				float leftReference = groundReference;
 				// STB усредняет обе руки. Смешанные HKX записаны под тип левой
 				// руки в серии и под единичный множитель в спринте.
 				const auto other = player->GetEquippedObject(!Left);
@@ -699,7 +700,9 @@ namespace
 			} else if (twoHanded) {
 				mode = sprint ? " (двуручный, спринт)" : " (двуручный, темп TSW)";
 			}
-			if (moveset && rates.ApplyGroundSpeed(*moveset)) {
+			if (moveset && *moveset == "erdlc_backhandblade" && type == 2) {
+				mode = pair.Light() ? (lightSprint ? " (парный спринт танто)" : " (парная серия танто)") : " (танто)";
+			} else if (moveset && rates.ApplyGroundSpeed(*moveset)) {
 				mode = pair.Light() ? (lightSprint ? " (парный спринт кинжалов ×0.80)" : " (парная серия кинжалов ×0.80)") :
 				                     " (кинжал ×0.80)";
 			}

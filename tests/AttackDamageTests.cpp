@@ -140,6 +140,42 @@ namespace
 		}
 	}
 
+	void TantoSpeed()
+	{
+		using namespace AttackSpeed;
+		const auto w = Find("erdlc_backhandblade");
+		Check(w != nullptr, "tanto windows");
+		Near(GroundReference(w->name, 1.f), 1.f, "DLC test sword stays neutral");
+		for (const auto& other : references)
+			if (other.name != w->name)
+				Near(GroundReference(other.name, 1.3f), 1.3f, other.name);
+
+		// 0E016DD9 and 0001397E both have speed 1.35 and base damage 40.
+		// Full light chains have six single hits with identical step weights.
+		for (float buff : { .75f, 1.f, 1.3f, 2.4f }) {
+			const float channel = 1.4f * buff;
+			const float ref = GroundReference(w->name, 1.3f);
+			Rates solo{ channel * ref / 1.35f, channel * ref / 1.35f };
+			Check(!solo.ApplyGroundSpeed(w->name), "no second dagger slowdown on tanto");
+			Near(solo.playback, channel / 1.35f, "neutral backhand clip rate");
+			const float daggerDps = 40.f * 6.75f * (channel * 1.3f / 1.35f * .8f) / 4.24666f;
+			const float tantoDps = 40.f * 6.75f * solo.playback / 4.11f;
+			Check(std::abs(tantoDps / daggerDps - 1.f) < .01f, "tanto and dagger DPS within one percent");
+			for (bool sprint : { false, true }) {
+				const auto pair = LightPairRates(1.82f * buff, 1.35f, ref, w->timing, sprint, true);
+				Near(pair.playback, solo.playback, "both tanto channels keep the solo clock");
+				Near(pair.baseline, solo.baseline, "paired damage reference follows playback");
+				if (sprint)
+					continue;
+				Cycle clip{ 2 };
+				clip.Light(*w, false, true, pair.playback / pair.baseline);
+				Near(clip.Share() * 2.f, w->pairedBase, "tanto damage per contact preserved");
+				const float pairedDps = 40.f * 6.75f * clip.Share() * 2.f * kDefaultPairedDamage * pair.playback / 5.01f;
+				Near(pairedDps / tantoDps, 1.2f, "paired tanto keeps its 20 percent bonus");
+			}
+		}
+	}
+
 	void PairedClock(std::string_view name, float reference, float ground, float run, float groundFrames, float runFrames)
 	{
 		const auto w = Find(name);
@@ -303,6 +339,7 @@ int main()
 {
 	PairedSpeed();
 	DaggerSpeed();
+	TantoSpeed();
 	PairedClock("dagger", 1.3f, 1.88067f, 1.1f, 31.f, 33.f);
 	PairedClock("sword", 1.f, .93333f, 1.53333f, 20.f, 46.f);
 	PairedClock("waraxe", .9f, 1.18222f, 1.18519f, 38.f, 48.f);

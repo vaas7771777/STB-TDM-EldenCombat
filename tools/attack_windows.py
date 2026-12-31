@@ -54,6 +54,9 @@ def scan():
         assert 0 < sum(tag in SWINGS for tag, _ in tags) <= len(hits), path
         counts[len(hits)] += 1
         stem = path.stem.lower()
+        if path.parent.name.startswith("DLC BackhandBlade ") and "jump" not in stem:
+            # GroundReference uses a neutral clock for every tanto attack.
+            assert abs(Clip(path.read_bytes()).dt * 60 - 1.) < .0001, path
         if "jump" in stem:
             if stem in ("jumpattackheavy", "stb_jumpattacklandheavy"):
                 power_jumps[path.parent][stem] = sorted((tag, round(t, 5)) for tag, t in tags if tag in HITS or tag in SWINGS)
