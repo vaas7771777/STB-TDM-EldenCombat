@@ -1597,7 +1597,13 @@ namespace EldenCombo
 					const auto weight = found->second.step[Index(paired ? Kind::kPaired : Kind::kLight)][1].load();
 					first = AttackDamage::ComboStep(weight, paired, false, g_pairedDamage);
 				}
-				return { a_attack, &found->first, 1.0f, 0.0f, 0, kind, false, sprint, g_sequence.load(), first };
+				DamageStep result{ a_attack, &found->first, 1.0f, 0.0f, 0, kind, false, sprint, g_sequence.load(), first };
+				if (sprint && power && !jump) {
+					const auto& heavy = found->second.step[Index(Kind::kHeavy)];
+					result.heavyWeights[0] = heavy[1].load();
+					result.heavyWeights[1] = heavy[2].load();
+				}
+				return result;
 			}
 			return {};
 		}

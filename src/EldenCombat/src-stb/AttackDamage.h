@@ -16,6 +16,8 @@ namespace AttackDamage
 		float multiCharged[2], dualMultiCharged[2];
 		float pairedBase, firstLight;
 		AttackSpeed::PairTiming timing;
+		// Local input windows. A single contact has no cadence correction.
+		float multiQuick[2]{}, dualMultiQuick[2]{};
 	};
 
 	inline constexpr Windows references[]{
@@ -131,12 +133,27 @@ namespace AttackDamage
 		float power{ 1.0f };
 		Cycle cycle;
 		bool jumpPower{};
+		float tapFloor{};
+
+		// Compare complete presses before dividing the budget among sprint
+		// contacts. The equipped set may have a separate dual-wield heavy.
+		void CoverGroundTaps(const Windows& windows, bool dual, float ground, const float (&weights)[2])
+		{
+			const auto times = dual ? windows.dualMultiQuick : windows.multiQuick;
+			for (int i = 0; i < 2; ++i) {
+				const float total = times[i] > 0.f ? times[i] / windows.quick[i] : 1.f;
+				tapFloor = std::max(tapFloor, weights[i] * ground * total);
+			}
+		}
 
 		// Remove only the base power multiplier already applied to this component.
 		// Keep weapon stats, skill bonuses, crits, target perks and resistances.
 		float Scale(float applied = 1.0f) const
 		{
-			return step * power * cycle.Share() / (applied > 0.0f ? applied : 1.0f);
+			float scale = step * power * cycle.Share();
+			if (tapFloor > 0.f)
+				scale = std::max(scale, tapFloor / static_cast<float>(std::max(1u, cycle.hits)));
+			return scale / (applied > 0.0f ? applied : 1.0f);
 		}
 
 		// STB casts one wave per swing. A swing can contain multiple HitFrames.

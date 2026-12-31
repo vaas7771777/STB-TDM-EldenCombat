@@ -216,6 +216,43 @@ namespace
 		}
 	}
 
+	void AllPowerSprints()
+	{
+		const float presets[][2]{ { 1.f, 1.05f }, { 1.8f, .8f }, { .5f, 2.f }, { 0.f, 0.f } };
+		for (const auto& w : references) {
+			for (bool dual : { false, true }) {
+				const auto times = dual ? w.dualMultiQuick : w.multiQuick;
+				for (const auto& weights : presets) {
+					float strongest = 0.f;
+					for (int i = 0; i < 2; ++i) {
+						Cycle tap{ times[i] > 0.f ? 2u : 1u, times[i] };
+						tap.Heavy(w, i + 1, dual, 0.f, 0.f);
+						const Strike standing{ weights[i], 1.3f, tap };
+						strongest = std::max(strongest, standing.Scale() * tap.hits);
+					}
+					for (unsigned hits = 1; hits <= 4; ++hits) {
+						for (float ratio : { .75f, 1.f, 1.4f }) {
+							Cycle cycle{ hits, w.sprint[1] * ratio };
+							cycle.Sprint(w, true, false, 0.f);
+							Strike sprint{ 1.f, 1.5f, cycle };
+							const float expected = std::max(strongest, sprint.Scale() * hits);
+							sprint.CoverGroundTaps(w, dual, 1.3f, weights);
+							Near(sprint.Scale() * hits, expected, w.name);
+							Near(sprint.WaveScale(1.f), expected, "power sprint wave floor");
+						}
+					}
+				}
+			}
+		}
+		const auto w = Find("erdlc_lightgreatsword1h");
+		Check(w != nullptr, "one-handed longsword");
+		Cycle cycle{ 2, 1.16667f };
+		cycle.Sprint(*w, true, false, 0.f);
+		Strike sprint{ 1.f, 1.5f, cycle };
+		sprint.CoverGroundTaps(*w, false, 1.3f, presets[0]);
+		Near(sprint.Scale() * 2.f, 1.547f, "longsword sprint matches uncharged second heavy");
+	}
+
 	void BoundWeapons()
 	{
 		// In STB the enchantment creates a separate elemental spell before
@@ -279,6 +316,7 @@ int main()
 	Check(tanto && tanto->timing.series == 1.f && tanto->timing.sprint == 1.f, "keep authored backhand timing");
 	LightSprint();
 	PowerSprint();
+	AllPowerSprints();
 	BoundWeapons();
 	Near(ComboStep(1.15f, true, false, kDefaultPairedDamage), 1.38f, "paired fourth step");
 	Near(ComboStep(.7f, true, false, kDefaultPairedDamage), .84f, "custom paired weight");

@@ -142,10 +142,12 @@ namespace StrikeTiming
 			AttackDamage::Power(damage.ground, damage.fullCharge, fraction);
 		const auto cycle = Measure(player, step, *windows, clip, power, jump, fraction);
 		last = { step.sequence, { step.scale, target, cycle } };
+		if (power && step.sprint && !jump)
+			last.strike.CoverGroundTaps(*windows, EldenCombo::PairedType(player) >= 0, damage.ground, step.heavyWeights);
 		if (EldenCombo::TraceEnabled())
-			REX::INFO("EC strike {} {} #{}: step={:.3f} charge={:.0f}% power={:.3f} hits={} window={:.3f} solo={:.3f} pairBase={:.4f} rate={:.3f} perHit={:.4f} floor={:.4f}",
+			REX::INFO("EC strike {} {} #{}: step={:.3f} charge={:.0f}% power={:.3f} hits={} window={:.3f} solo={:.3f} pairBase={:.4f} rate={:.3f} perHit={:.4f} floor={:.4f} tapFloor={:.4f}",
 				step.sequence, *step.moveset, step.step, step.scale, fraction * 100.f, target, cycle.hits,
-				cycle.window, cycle.reference, cycle.pairedBase, cycle.relativeSpeed, last.strike.Scale(), cycle.minimumTotal);
+				cycle.window, cycle.reference, cycle.pairedBase, cycle.relativeSpeed, last.strike.Scale(), cycle.minimumTotal, last.strike.tapFloor);
 		return last.strike;
 	}
 }
