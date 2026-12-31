@@ -32,14 +32,15 @@ def matches(rule, hands, values, player=True):
     if kind == "CompareValues":
         assert rule["Comparison"] == "=="
         return values[rule["Value A"]["form"]["formID"]] == rule["Value B"]["value"]
-    weapon, keyword = hands[rule["Left hand"]]
+    hand = hands[rule["Left hand"]]
+    weapon, keyword = hand[:2]
     if kind == "IsEquippedType":
         return weapon == rule["Type"]["value"]
     if kind == "IsEquippedHasKeyword":
         plugin, form = keyword if isinstance(keyword, tuple) else ("STB_EldenDLC.esp", keyword)
         return rule["Keyword"]["form"] == {"pluginName": plugin, "formID": form}
     assert kind == "IsEquipped"
-    return False  # None of these fixtures is a curved sword.
+    return len(hand) == 3 and rule["Form"] == {"pluginName": "STB.esp", "formID": hand[2]}
 
 
 def check():
@@ -185,6 +186,34 @@ def check():
                 assert wins(clip, hands, values) == wins(clip, ordinary_pair(hands), values), (hands, clip)
                 checked += 1
             checked += 1
+    katana = (1, ("STB.esp", "1900E"))
+    for step in (1, 2, 3, 4):
+        values = {**dict.fromkeys(STEPS.values(), 1), "917": step, "91B": 0}
+        assert wins("dw1hm1hm_powerattack.hkx", (katana, katana), values) == root / f"Kw Katana Paired{step}"
+        checked += 1
+    clubs = [(4, None, fid) for fid in ("16DDB", "16DDF", "17765", "19945")]
+    assert INI["mace"].getint("Paired") == INI["waraxe"].getint("Paired") == 3
+    for right in [AXE, MACE, *clubs]:
+        for left in [AXE, MACE, *clubs]:
+            hands = (right, left)
+            types = ["Waraxe" if item == AXE else "Mace" for item in hands]
+            group = "Club" if right in clubs and left in clubs else types[0]
+            attack, jump = group, group + " Pair Jump"
+            if types[0] != types[1]:
+                attack, jump = "Pair " + " ".join(types), "Pair Jump " + " ".join(types)
+            for step in (1, 2, 3):
+                values = {**dict.fromkeys(STEPS.values(), 1), "917": step, "91B": 0}
+                for clip, name in (
+                    ("dw1hm1hm_powerattack.hkx", f"{attack} Paired{step}"),
+                    ("1hmlefthand_attackforwardsprint.hkx", attack + " Paired1"),
+                    ("tsw/jumpattacklight.hkx", jump),
+                    ("tsw/stb_jumpattacklandlight.hkx", jump),
+                    ("tsw/stb_jumpattacklandlightshort.hkx", jump),
+                ):
+                    winner = wins(clip, hands, values)
+                    assert winner == root / name, (hands, clip, step, name, winner)
+                    assert not all(matches(c, hands, values, False) for c in configs[winner][0])
+                    checked += 1
     print(f"Verified {checked} OAR clip selections including the original test blade.")
 
 

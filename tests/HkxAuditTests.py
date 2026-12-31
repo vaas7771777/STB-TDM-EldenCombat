@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/"tools"))
 
 from hkx_audit import classify, jump_check, timeline, validate_transforms
-from hkx_motion import apply, contact, contact_times, foot_drift, frame_at, landing_seam, trajectory
+from hkx_motion import angle, apply, contact, contact_times, foot_drift, frame_at, landing_seam, mul, norm, trajectory
 from hkx_profiles import ANIM, equipment, OAR
 from hkx_reader import Clip, Pack
 from hkx_report import compact
@@ -36,6 +36,25 @@ def swing():
             (.1, "Collision_AttackStart"), (.2, "Collision_Add.Node(WEAPON)"),
             (.3, "HitFrame"), (.4, "Collision_Remove.Node(WEAPON)"), (.4, "Collision_AttackEnd"),
             (.5, "AttackWinStart"), (.8, "AttackWinEnd")]
+
+
+class PairedKatanaTests(unittest.TestCase):
+    def test_head_step_in_model_space(self):
+        # STB skeleton: root, COM, spine 0/1/2, neck, head. The pelvis is
+        # a sibling of spine 0. Check the shipped clips without ER assets.
+        for i, limit in enumerate((9, 10, 12, 24), 1):
+            path = ROOT/"mods/Elden Combat"/OAR/f"Kw Katana Paired{i}"/"DW1HM1HM_PowerAttack.hkx"
+            clip = Clip(path.read_bytes())
+            self.assertAlmostEqual(clip.dt, 7/300)
+            self.assertEqual(len(clip.times("HitFrame")), 1)
+            self.assertEqual(len(clip.times("HitFrame.Left")), 1)
+            poses = []
+            for frame in range(clip.frames):
+                q = IDENTITY
+                for bone in (0, 4, 24, 25, 26, 35, 36):
+                    q = mul(q, clip.local(frame, bone)[4:8])
+                poses.append(norm(q))
+            self.assertLess(max(map(angle, poses, poses[1:])), limit, path)
 
 
 class TimingTests(unittest.TestCase):

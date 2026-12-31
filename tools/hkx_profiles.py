@@ -1,5 +1,6 @@
 """Profile-specific skeleton, equipment and collision probes for the read-only EC audit."""
 import hashlib
+import json
 from pathlib import Path
 import re
 import struct
@@ -17,6 +18,7 @@ MESHES = {
     "Kw Katana_2h": "weapons/steel/steeldaikatana.nif",
     "Kw Curvedsword": "74_w/scimitars/saber_iron.nif",
     "Mace": "weapons/steel/steelmace.nif",
+    "Club": "74_w/others/club_iron.nif",
     "Waraxe": "weapons/steel/steelwaraxe.nif",
     "Kw Spear": "weapons/spear of skyrim/iron_spear.nif",
     "Battleaxe": "weapons/steel/SteelBattleaxe.nif",
@@ -98,7 +100,7 @@ def probes(cls, points):
     end = max(y for x, y, z in oriented)
     if not 15 < end < 230:
         raise ValueError(f"{cls}: check drawing axis/scale ({end:g})")
-    head = cls in {"Mace", "Waraxe", "Battleaxe", "Warhammer"}
+    head = cls in {"Mace", "Club", "Waraxe", "Battleaxe", "Warhammer"}
     start = end*.62 if head else max(6, end*.15)
     # Centre line from cross-sections, including blade curvature. Avoid empty slices
     # (a long straight edge often has no intermediate vertices).
@@ -121,7 +123,15 @@ def add_stb_models(asset):
     build = Build()
     header = (Path(__file__).resolve().parents[1]/"src/EldenCombat/src-elden/STBWeaponSets.h").read_text(
         encoding="utf-8")
-    variants = {"DLC LightGreatsword1H": {}, "DLC BackhandBlade": {}, "Dagger": {}}
+    variants = {"DLC LightGreatsword1H": {}, "DLC BackhandBlade": {}, "Dagger": {}, "Club": {}}
+    club = OAR/"Club Paired1/config.json"
+    rules = json.loads(asset(club).read_bytes())["conditions"]
+    for rule in next(r["Conditions"] for r in rules if r["condition"] == "OR"):
+        form = rule["Form"]
+        weapon = build.record(*build.versions((form["pluginName"].lower(), int(form["formID"], 16)))[-1])
+        assert weapon.sig == b"WEAP" and weapon.get(b"DNAM")[0] == 4
+        path = Path("meshes")/weapon.get(b"MODL").rstrip(b"\0").decode().replace("\\", "/")
+        variants["Club"][weapon.edid()] = probes("Club", mesh_points(asset(path)))
     for array, key in (("longswords", "DLC LightGreatsword1H"), ("tantos", "DLC BackhandBlade")):
         body = header.split(array+"[]{", 1)[1].split("};", 1)[0]
         for form in re.findall(r"0x[0-9a-fA-F]+", re.sub("//[^\n]*", "", body)):

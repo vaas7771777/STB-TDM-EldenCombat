@@ -127,6 +127,41 @@ class CoupledSolver(u.RetargetSolver):
         return starts, ends, radii
 
 
+def _smooth_head(q):
+    fixed=u.stable_signs(q[:,None])[:,0]
+    out=fixed.copy()
+    out[1:-1]=u.unit(.25*fixed[:-2]+.5*fixed[1:-1]+.25*fixed[2:])
+    return out
+
+
+def fit_head(chest,target):
+    # Avoid rotating all the way around when the retargeted torso turns
+    # farther than its source. Split the swing across both cervical joints.
+    NECK, HEAD = ER.S_IDX['NPC Neck [Neck]'], ER.S_IDX['NPC Head [Head]']
+    neck0,head0=u.unit(ER.S_REF[[NECK,HEAD],4:8].astype(float))
+    rest=ER.qmul(neck0,head0)
+    local=ER.qmul(ER.qinv(chest),_smooth_head(_smooth_head(target)))
+    turn=u.qlog(ER.qmul(local,ER.qinv(rest)))
+    size=u.norm(turn)
+    threshold,tail=np.radians([65.,18.])
+    limited=np.minimum(size,threshold)+tail*np.tanh(np.maximum(size-threshold,0)/tail)
+    turn*= (limited/np.maximum(size,1e-10))[:,None]
+    neck=ER.qmul(u.qexp(turn*.44),neck0)
+    head=ER.qmul(ER.qinv(neck),ER.qmul(u.qexp(turn),rest))
+    return np.stack([neck,head],axis=1)
+
+
+
+class PairSolver(CoupledSolver):
+    """Keep both shoulder centres within the calibrated band during dual-wield IK."""
+    def residuals(self,ids,delta,neighbor=None):
+        base=super().residuals(ids,delta,neighbor)
+        local=ER.qmul(self.raw[ids][:,None,CLAVICLES],u.qexp(delta[...,self.clav_slots,:]))
+        points=shoulder_points(self.pos[ids,None],local)
+        span=u.norm(points[...,0,:]-points[...,1,:])
+        return np.concatenate([base,((span-np.clip(span,23.45,31.65))/.055)[...,None]],axis=-1)
+
+
 def continuous_twists(rot):
     """Unwrap first. Multiplying principal angles by 0.5 creates a 180 degree jump at +/-pi."""
     from gen_ec_anims import ARM_TWIST, FOREARM_TWIST1, FOREARM_TWIST2, UPPERARM_TWIST1
