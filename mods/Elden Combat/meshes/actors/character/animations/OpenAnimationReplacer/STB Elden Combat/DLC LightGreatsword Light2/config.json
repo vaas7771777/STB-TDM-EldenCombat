@@ -11,23 +11,9 @@
       }
     },
     {
-      "condition": "IsEquippedHasKeyword",
-      "requiredVersion": "1.0.0.0",
-      "Keyword": {
-        "form": {
-          "pluginName": "STB_EldenDLC.esp",
-          "formID": "806"
-        }
-      },
-      "Left hand": false
-    },
-    {
-      "condition": "IsEquippedType",
-      "requiredVersion": "1.0.0.0",
-      "Type": {
-        "value": 5.0
-      },
-      "Left hand": false
+      "condition": "PRESET",
+      "requiredVersion": "2.2.0.0",
+      "Preset": "Light greatsword 2H"
     },
     {
       "condition": "CompareValues",

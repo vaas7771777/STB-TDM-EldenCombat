@@ -143,6 +143,80 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Light greatsword 2H",
+      "description": "Two-handed swords except katanas, colossal swords and backhand blades.",
+      "conditions": [
+        {
+          "condition": "IsEquippedType",
+          "requiredVersion": "1.0.0.0",
+          "Type": {
+            "value": 5.0
+          },
+          "Left hand": false
+        },
+        {
+          "condition": "IsEquippedHasKeyword",
+          "requiredVersion": "1.0.0.0",
+          "Keyword": {
+            "form": {
+              "pluginName": "STB.esp",
+              "formID": "19010"
+            }
+          },
+          "Left hand": false,
+          "negated": true
+        },
+        {
+          "condition": "IsEquippedHasKeyword",
+          "requiredVersion": "1.0.0.0",
+          "Keyword": {
+            "form": {
+              "pluginName": "STB.esp",
+              "formID": "1900E"
+            }
+          },
+          "Left hand": false,
+          "negated": true
+        },
+        {
+          "condition": "IsEquippedHasKeyword",
+          "requiredVersion": "1.0.0.0",
+          "Keyword": {
+            "form": {
+              "pluginName": "STB.esp",
+              "formID": "19012"
+            }
+          },
+          "Left hand": false,
+          "negated": true
+        },
+        {
+          "condition": "IsEquippedHasKeyword",
+          "requiredVersion": "1.0.0.0",
+          "Keyword": {
+            "form": {
+              "pluginName": "STB_EldenDLC.esp",
+              "formID": "805"
+            }
+          },
+          "Left hand": false,
+          "negated": true
+        },
+        {
+          "condition": "IsEquippedHasKeyword",
+          "requiredVersion": "1.0.0.0",
+          "Keyword": {
+            "form": {
+              "pluginName": "STB_EldenDLC.esp",
+              "formID": "80E"
+            }
+          },
+          "Left hand": false,
+          "negated": true
+        }
+      ]
     }
   ]
 }

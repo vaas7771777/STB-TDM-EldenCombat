@@ -10,7 +10,7 @@ OAR = MOD / "meshes/actors/character/animations/OpenAnimationReplacer"
 INI = ConfigParser()
 INI.read(MOD / "SKSE/Plugins/STB_EldenMovesets.ini", encoding="utf-8-sig")
 STEPS = {"Light": "915", "Heavy": "916", "Paired": "917", "Left": "918"}
-# A hand is (weapon type, STB_EldenDLC keyword), with no other special keywords.
+# A hand is (weapon type, keyword). Bare IDs belong to STB_EldenDLC.esp.
 SWORD, DAGGER, EMPTY = (1, None), (2, None), (0, None)
 LONG, TANTO, TEST_BLADE = (1, "809"), (2, "804"), (1, "804")
 AXE, MACE, SHIELD = (3, None), (4, None), (11, None)
@@ -36,7 +36,8 @@ def matches(rule, hands, values, player=True):
     if kind == "IsEquippedType":
         return weapon == rule["Type"]["value"]
     if kind == "IsEquippedHasKeyword":
-        return rule["Keyword"]["form"] == {"pluginName": "STB_EldenDLC.esp", "formID": keyword}
+        plugin, form = keyword if isinstance(keyword, tuple) else ("STB_EldenDLC.esp", keyword)
+        return rule["Keyword"]["form"] == {"pluginName": plugin, "formID": form}
     assert kind == "IsEquipped"
     return False  # None of these fixtures is a curved sword.
 
@@ -61,6 +62,38 @@ def check():
                    if all(matches(c, hands, values) for c in configs[source][0]))[1]
 
     checked = 0
+    # Type 5 uses the same clips and combo clock as the DLC two-handed
+    # light greatsword. Special weapons still take their own keyword route.
+    moveset = INI["Weapons"]["5"]
+    assert moveset == INI["Keywords"]["aaMZ_WeapTypeERLightGreatsword"] == "erdlc_lightgreatsword"
+    assert [INI[moveset].getfloat(k) for k in ("Light", "Heavy")] == [5, 2]
+    special = {
+        ("STB.esp", "19010"): "Kw Katana_2h",
+        ("STB.esp", "1900E"): "Kw Katana_2h",
+        ("STB.esp", "19012"): "Kw Colossalsword",
+        "805": "DLC GreatKatana ",
+        "80E": "DLC BackhandBlade2H ",
+    }
+    prefix = "DLC LightGreatsword "
+    actions = {p.name[len(prefix):]: p for p in configs if p.name.startswith(prefix)}
+    assert set(actions) == {"Sprint", "Jump", *(f"Light{i}" for i in range(1, 6)),
+                            *(f"Heavy{i}{charge}" for i in (1, 2) for charge in ("", " Charge"))}
+    assert set().union(*(configs[p][1] for p in actions.values())) == set(configs[root / "Greatsword"][1])
+    for action, path in actions.items():
+        rules, clips = configs[path]
+        values = {**dict.fromkeys(STEPS.values(), 1), "91B": int(action.endswith(" Charge"))}
+        if step := re.match(r"(Light|Heavy)(\d+)", action):
+            values[STEPS[step[1]]] = int(step[2])
+        assert clips and not all(matches(c, ((5, None), EMPTY), values, False) for c in rules)
+        for clip in clips:
+            for keyword in (None, "806"):
+                assert wins(clip, ((5, keyword), EMPTY), values) == path, (action, keyword, clip)
+                checked += 1
+            for keyword, group in special.items():
+                winner = wins(clip, ((5, keyword), EMPTY), values)
+                assert winner.name.startswith(group), (action, keyword, clip, winner)
+                checked += 1
+
     for name, item, ordinary, key in (
         ("LightGreatsword1H", LONG, SWORD, "aaMZ_WeapTypeERLightGreatsword1H"),
         ("BackhandBlade", TANTO, DAGGER, "aaMZ_WeapTypeERBackhandBlade"),
