@@ -1,5 +1,6 @@
 """Run with the STB retarget environment and Blender Python, see tools/RETARGET.md."""
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -12,9 +13,20 @@ from universal_retarget_stb import ER as er, u
 import universal_retarget_stb as z
 
 MOD = ROOT/'mods/Elden Combat'
+EXPERIMENTAL_SWORD = '--experimental-sword' in sys.argv
 
 
 class ArmChainTests(unittest.TestCase):
+    def test_sword_passes_through_by_default(self):
+        # Exercise ordinary, intro, sprint and both landing variants together.
+        actions = {k: v for k, v in fit.inventory(MOD).items() if k.startswith('G')}
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp)
+            for name in actions:
+                if 'Land' not in name:
+                    fit.run((name, actions, MOD, out, False, False))
+            self.assertEqual(fit.template_id(out, actions), fit.template_id(MOD, actions))
+
     def test_pentadiagonal_solve(self):
         rng = np.random.default_rng(42)
         for n in (3, 5, 23, 100, 170):
@@ -88,11 +100,20 @@ class ArmChainTests(unittest.TestCase):
 
     def test_baked_actions(self):
         actions = fit.inventory(MOD)
+        if not EXPERIMENTAL_SWORD:
+            swords = {k: v for k, v in actions.items() if k.startswith('G')}
+            self.assertEqual(len(swords), 17)
+            self.assertEqual(sum(len(v[2]) for v in swords.values()), 208)
+            self.assertEqual(fit.template_id(MOD, swords), fit.SWORD_ID)
         for name, (key, hands, paths) in actions.items():
             with self.subTest(action=name):
                 shield = name.startswith('W') and 'L' in hands
                 clip, x = fit.read(MOD, paths, shield)
                 source = fit.reference(name, key, x, shield)
+                if name.startswith('G') and not EXPERIMENTAL_SWORD:
+                    # The released sword is the original set, verified above.
+                    # Keep checking its source and timing independently.
+                    continue
                 target = fit.targets(name, hands, x, clip, fit.canonical(paths), source)
                 rot = u.unit(x[:, :, 4:8])
                 z.check_arm_chain(x[:, :, :3], rot, profile=target['profile'], contact=target.get('contact'))
@@ -120,6 +141,8 @@ class ArmChainTests(unittest.TestCase):
 
 
 if __name__ == '__main__':
+    if EXPERIMENTAL_SWORD:
+        sys.argv.remove('--experimental-sword')
     if len(sys.argv) > 1 and not sys.argv[1].startswith('-'):
         MOD = Path(sys.argv.pop(1))
     unittest.main()

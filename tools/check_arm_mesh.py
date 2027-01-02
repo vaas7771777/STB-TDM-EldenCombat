@@ -123,6 +123,8 @@ def run(args):
 
     def check(label, name, times, pose):
         shared = name.startswith('G')
+        if args.family != 'all' and args.family != ('sword' if shared else 'axes'):
+            return
         category = 'Greatsword' if shared else 'Waraxe'
         nodes = [u.WEAPON] if shared else [a.SHIELD if s == 'L' else u.WEAPON for s in groups[name][1]]
         contacts = []
@@ -153,6 +155,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--profile', default='STB Pandora')
+    parser.add_argument('--family', choices=('all', 'axes', 'sword'), default='all')
     parser.add_argument('--body', choices=[f'{s}_{i}' for s in ('male', 'female', 'UBE') for i in (0, 1)],
                         required=True)
     parser.add_argument('--metal', choices=['iron', 'steel'], required=True)

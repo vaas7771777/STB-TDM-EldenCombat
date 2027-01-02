@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse
 import json
+import shutil
 from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
 
@@ -30,15 +31,20 @@ HILT = (((-3.5, -18.4, 0.), (3.5, -18.4, 0.), 2.15),
 
 
 SOURCE_ID = '7bc435882e75cf93507fe08421e133bc1a3a9c6ca6d63d7bc3347b59b97c584a'
+SWORD_ID = 'e34158b07ed1a96631a31dd640cfbb751282e71ae9ce18af03a25e28c8b50fb2'
 
 
-def check_templates(root, items):
-    """Do not compound the fitted motion by accidentally using it as a new seed."""
+def template_id(root, items):
     paths = sorted([p for _, _, group in items.values() for p in group], key=Path.as_posix)
     digest = sha256()
     for path in paths:
         digest.update(path.as_posix().encode()+b'\0'+sha256((root/path).read_bytes()).digest())
-    if digest.hexdigest() != SOURCE_ID:
+    return digest.hexdigest()
+
+
+def check_templates(root, items):
+    """Do not compound the fitted motion by accidentally using it as a new seed."""
+    if template_id(root, items) != SOURCE_ID:
         raise ValueError('Template mismatch. Use the pre-fit Elden Combat snapshot in RETARGET.md.')
 
 
@@ -381,7 +387,16 @@ def fit(name, item, root, fixed=None, verbose=False, previous=None):
 
 
 def run(job):
-    name, items, root, out, verbose = job
+    name, items, root, out, verbose, experimental_sword = job
+    if name.startswith('G') and not experimental_sword:
+        # A coupled fit can satisfy the joint limits by steering the blade
+        # away from the swing. Keep the approved sword files byte-for-byte.
+        for move in (name, name+'LandShort', name+'Land'):
+            if move in items:
+                for rel in items[move][2]:
+                    (out/rel).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(root/rel, out/rel)
+        return
     previous = None
     if name == 'GLight4':
         motion, _, parent, _ = fit('GLight3', items['GLight3'], root)
@@ -408,6 +423,8 @@ if __name__ == '__main__':
     parser.add_argument('--only', nargs='+')
     parser.add_argument('--jobs', type=int, default=4)
     parser.add_argument('--verbose', action='store_true')
+    parser.add_argument('--experimental-sword', action='store_true',
+                        help='Reproduce the rejected coupled sword fit for comparison only')
     args = parser.parse_args()
     if args.source.resolve() == args.out.resolve() or args.out.resolve().is_relative_to(args.source.resolve()):
         parser.error('Write the candidate to a different root')
@@ -420,7 +437,7 @@ if __name__ == '__main__':
         if set(args.only)-set(names):
             parser.error('Unknown action')
         names = list(dict.fromkeys(args.only))
-    jobs = [(name, items, args.source, args.out, args.verbose) for name in names]
+    jobs = [(name, items, args.source, args.out, args.verbose, args.experimental_sword) for name in names]
     if args.jobs == 1:
         for j in jobs:
             run(j)
