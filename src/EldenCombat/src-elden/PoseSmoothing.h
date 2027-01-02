@@ -16,6 +16,7 @@ namespace PoseSmoothing
 
 	struct History
 	{
+		const RE::BShkbAnimationGraph* graph{};
 		const RE::hkaSkeleton* skeleton{};
 		const RE::BSFadeNode* root{};
 		std::array<int, Inertia::Smoother::kMaxJoints> bones{};
@@ -24,11 +25,12 @@ namespace PoseSmoothing
 		float dt{};
 		bool consumed{};
 
-		void Bind(const RE::hkaSkeleton* rig, const RE::BSFadeNode* model)
+		void Bind(const RE::hkaSkeleton* rig, const RE::BShkbAnimationGraph* source)
 		{
 			*this = {};
+			graph = source;
 			skeleton = rig;
-			root = model;
+			root = source->rootNode;
 			for (int i = 0; i < rig->bones.size() && count < static_cast<int>(bones.size()); ++i) {
 				const auto name = rig->bones[i].name.c_str();
 				if (name && Inertia::UpperBody(name))
@@ -42,6 +44,7 @@ namespace PoseSmoothing
 	inline History history;
 	inline bool enabled{};
 	inline bool trace{};
+	inline bool tracePose{};
 	inline float seconds{};
 
 	inline void Reset()
@@ -81,7 +84,7 @@ namespace PoseSmoothing
 		std::scoped_lock guard(lock);
 		if (playerNodes.load() != &graph->boneNodes || history.skeleton != rig || history.root != graph->rootNode ||
 		    !history.consumed)
-			history.Bind(rig, graph->rootNode);
+			history.Bind(rig, graph);
 		history.dt = dt;
 		history.consumed = false;
 		playerNodes.store(&graph->boneNodes);
@@ -109,10 +112,23 @@ namespace PoseSmoothing
 		    count > kMaxBones || count > static_cast<int>(nodes->size()))
 			return pose;
 		history.consumed = true;
+		// STB PlayerRunePose supplies its own buffer when the player is held
+		// or released. Pass it through unchanged and forget the pre-hold pose.
+		const auto& character = history.graph->characterInstance;
+		if (static_cast<const void*>(pose) != character.poseLocal || count > character.numPoseLocal ||
+		    history.root != history.graph->rootNode || !character.setup ||
+		    character.setup->animationSkeleton.get() != history.skeleton || count > history.skeleton->bones.size()) {
+			history.smoother = {};
+			return pose;
+		}
 		const auto player = RE::PlayerCharacter::GetSingleton();
 		if (!player || !history.count || history.bones[history.count - 1] >= count) {
 			history.smoother = {};
 			return pose;
+		}
+		if (tracePose) {
+			tracePose = false;
+			REX::INFO("EC inertia: first player pose, {} joints, {} bones", history.count, count);
 		}
 		std::array<Inertia::Quat, Inertia::Smoother::kMaxJoints> raw;
 		for (int k = 0; k < history.count; ++k) {
@@ -147,9 +163,12 @@ namespace PoseSmoothing
 		static inline REL::Relocation<decltype(Run)> next;
 	};
 
-	inline void Install(float ms, bool log)
+	// Reserve the vanilla call before STB installs PlayerRunePose at DataLoaded.
+	// STB chains to us and still receives the original poseLocal pointer.
+	// Until the combat compatibility checks pass, playerNodes stays null.
+	inline void Prepare(float ms)
 	{
-		if (!(ms > 0.f && std::isfinite(ms)))
+		if (seconds > 0.f || !(ms > 0.f && std::isfinite(ms)))
 			return;
 		// Skyrim SE 1.5.97: hkbCharacter::poseLocal, &graph->boneNodes, numAnimBones.
 		const auto site = REL::ID(62625).address() + 0xAD;
@@ -160,8 +179,15 @@ namespace PoseSmoothing
 			return;
 		}
 		seconds = std::clamp(ms, 35.f, 120.f) * 0.001f;
-		trace = log;
 		Sync::next = REL::GetTrampoline().write_call<5>(site, Sync::Run);
+		REX::INFO("EC inertia: SyncSceneGraphs ready before DataLoaded");
+	}
+
+	inline void Activate(bool log)
+	{
+		if (seconds <= 0.f)
+			return;
+		tracePose = trace = log;
 		enabled = true;
 		REX::INFO("EC inertia: upper body, {:.0f} ms", seconds * 1000.f);
 	}

@@ -29,6 +29,9 @@ namespace EldenCombo
 
 	// kDataLoaded: глобалки TSW_Rules.esp, классы оружия и хук кадра игрока
 	void Install();
+#ifdef TSW_STB_PORT
+	void PreparePoseSync();
+#endif
 
 	// Перед подачей удара (нажатие ЛКМ движку, удар из буфера): глобалка шага этого вида — следующий шаг серии или 1; у силовой —
 	// заряд (TSW_EldenCharge 0x91B = 1, пока ПКМ зажата и у класса есть клип заряда); смешивание старта удара (blendAttackCombo

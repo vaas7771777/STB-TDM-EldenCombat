@@ -755,6 +755,10 @@ namespace
 
 	void Install(SKSE::MessagingInterface::Message* a_message)
 	{
+		if (a_message->type == SKSE::MessagingInterface::kPostPostLoad) {
+			EldenCombo::PreparePoseSync();
+			return;
+		}
 		if (a_message->type == SKSE::MessagingInterface::kPreLoadGame || a_message->type == SKSE::MessagingInterface::kNewGame) {
 			if (g_compatibilityReady.load(std::memory_order_acquire)) {
 				EldenControls::ClearTransient();

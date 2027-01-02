@@ -1366,6 +1366,13 @@ namespace EldenCombo
 		};
 	}
 
+#ifdef TSW_STB_PORT
+	void PreparePoseSync()
+	{
+		PoseSmoothing::Prepare(ReadFloat("InertializationMs", 0.f));
+	}
+#endif
+
 	void Install()
 	{
 		g_settings.combo = ReadFloat("Combo", 0.0f) != 0.0f;
@@ -1458,7 +1465,7 @@ namespace EldenCombo
 		REX::INFO("комбо: заряд силовой по удержанию ПКМ — {}; смешивание старта удара по клипу (blendAttackCombo) — {}",
 			g_settings.charge ? "да" : "нет", g_settings.blend ? "да" : "нет");
 #ifdef TSW_STB_PORT
-		PoseSmoothing::Install(ReadFloat("InertializationMs", 0.f), g_traceOn);
+		PoseSmoothing::Activate(g_traceOn);
 #endif
 		PlayerUpdate::func = REL::Relocation<std::uintptr_t>(RE::VTABLE_PlayerCharacter[0]).write_vfunc(0xAD, PlayerUpdate::thunk);
 		REX::INFO("комбо: {} (без класса легких {}, силовых {}; сброс через {:.2f} с без атаки); шаг легкой атаки от анимации: {}; проба "
