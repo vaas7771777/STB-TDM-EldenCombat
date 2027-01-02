@@ -32,7 +32,7 @@ JOINTS = ("Spine1", "Spine2", "Neck", "L_UpperArm", "L_Forearm", "L_Hand",
 SKY = {bone: er.S_IDX[name] for name, bone in er.BODY.items() if bone in JOINTS}
 
 
-def baked(path):
+def baked(path, *, orientations=False):
     """Rust anim.rs stores joints then three axes per oriented bone (bake_anims.py)."""
     with path.open("rb") as f:
         def name():
@@ -42,8 +42,7 @@ def baked(path):
         if magic != b"ERAN" or n == 0:
             raise ValueError(f"unrecognised Bevy data: {path}")
         joints = [name() for _ in range(n)]
-        for _ in range(oriented):
-            name()
+        oriented_names = [name() for _ in range(oriented)]
         stride = n * 3 + oriented * 9
         clips = {}
         for _ in range(count):
@@ -51,11 +50,16 @@ def baked(path):
             blend, frames = struct.unpack("<fI", f.read(8))
             samples = np.frombuffer(f.read(4 * stride * frames), "<f4").reshape(frames, stride)
             # Bevy +X left, +Y up, +Z forward -> Skyrim +X right, +Y forward, +Z up.
-            xyz = samples[:, :n*3].reshape(frames, n, 3)[:, :, [0, 2, 1]]
+            if orientations:
+                # The vectors are the three mirrored source basis axes,
+                # not a rotation matrix in the destination joint frame.
+                xyz = samples[:, n*3:].reshape(frames, oriented, 3, 3)[..., [0, 2, 1]]
+            else:
+                xyz = samples[:, :n*3].reshape(frames, n, 3)[:, :, [0, 2, 1]]
             clips[key] = (blend, xyz * [-1., 1., 1.])
         if f.read(1) or len(clips) != count:
             raise ValueError("unexpected ERAN length or duplicate clips")
-    return joints, clips
+    return (oriented_names if orientations else joints), clips
 
 
 def measures(points, lookup):

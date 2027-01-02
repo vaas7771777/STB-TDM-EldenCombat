@@ -144,14 +144,22 @@ def contact_curve(gp, gq=None):
     return 1.-z.smoothstep((free-.10)/.80)
 
 
-def targets(name, hands, x, clip, path, source):
+def targets(name, hands, x, clip, path, source, *, rig=None):
     gp, gq, local, _ = source
     shared = name.startswith('G')
     pos, rot = x[:, :, :3], u.unit(x[:, :, 4:8])
     p, q = er.fk(er.S_PARENTS, pos, rot)
-    calibrated = z.fit_clavicles(pos, z.skyrim_shoulders(local))
+    if rig is None:
+        calibrated = z.fit_clavicles(pos, z.skyrim_shoulders(local))
+    else:
+        calibrated = rig.local(pos, rot, source, shoulder='bounded', stride=2)
+        guide, _ = er.fk(er.S_PARENTS, pos, calibrated)
     profile = json.loads(z.PROFILES.read_text())['Greatsword'] if shared else None
     goal = dict(shared=shared, profile=profile, hands=hands)
+    if rig is not None:
+        goal['motion_reference'] = calibrated[:, z.ARM]
+        goal['sample_dt'] = clip.dt
+        goal['fixed_weapon'] = shared
     if name.startswith('WPairedLight') or name == 'WPairedRun':
         # The equipped Skyrim guard is already present in these templates.
         # Ease back into it after the active frames, including both wrists.
@@ -176,7 +184,10 @@ def targets(name, hands, x, clip, path, source):
         loc = er.qrot(er.qinv(q[:, 43]), palm-p[:, 43])
         goal.update(contact=contact_curve(gp, gq), slide=np.clip(loc[:, 1], -15., -10.5))
     for side, (clav, upper, fore, hand) in u.ARMS.items():
-        sh, el, wr = [gp[:, er.E_IDX[side+'_'+joint]] for joint in ('UpperArm', 'Forearm', 'Hand')]
+        if rig is None:
+            sh, el, wr = [gp[:, er.E_IDX[side+'_'+joint]] for joint in ('UpperArm', 'Forearm', 'Hand')]
+        else:
+            sh, el, wr = (guide[:, j] for j in (upper, fore, hand))
         b, f = u.unit(el-sh), u.unit(wr-el)
         bend = np.arccos(np.clip(dot(b, f), -1., 1.))
         angle = np.clip(bend, np.radians(7.), np.radians(136.))
@@ -199,7 +210,8 @@ def targets(name, hands, x, clip, path, source):
             favor = (.38*(1.-drive))[:, None]
             shaft = u.unit(shaft*(1.-favor)+favor*er.qrot(nominal, Y))
             edge = u.unit(edge*(1.-favor)+favor*er.qrot(nominal, -X))
-        goal[side] = dict(clav=calibrated[:, clav], elbow=p[:, fore], wrist=p[:, hand],
+        goal[side] = dict(clav=calibrated[:, clav], elbow=p[:, fore] if rig is None else el,
+                          wrist=p[:, hand] if rig is None else wr,
                           upper=b, lower=f, hinge=hinge, drive=drive, mark=mark, shaft=shaft, edge=edge,
                           head=head, tip=p[:, j]+er.qrot(q[:, j], head), joint=j,
                           axes=axes0, anchor=anchor)

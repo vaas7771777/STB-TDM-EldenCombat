@@ -395,12 +395,79 @@ def arm_envelope():
     return body
 
 
-def band_solve(diag, reg, rhs):
+def arm_path(pos, rot, side):
+    """Shoulder, elbow and wrist relative to the clavicle in bind chest axes.
+
+    Use parent-relative rotations, so root motion and chest turns cancel.
+    Accept a batch of probes per key as well as a single motion.
+    """
+    clav, top, fore, hand = u.ARMS[side]
+    q = u.unit(u.REF_ROT[CHEST[-1]])
+    segments = []
+    for j, child in ((clav, top), (top, fore), (fore, hand)):
+        q = ER.qmul(q, rot[..., j, :])
+        offset = pos[:, child].reshape((len(pos),)+(1,)*(q.ndim-2)+(3,))
+        segments.append(ER.qrot(q, offset))
+    return np.cumsum(np.stack(segments, axis=-2), axis=-2)
+
+
+def arm_motion_residual(pos, current, guide):
+    """Palm contact may require an offset. Penalize rapid changes of that offset."""
+    delta = ER.qmul(ER.qinv(guide[:, None]), current)
+    # A principal rotation vector changes branch at pi. Lift the reference
+    # probe through time and match every perturbed sample to the same lift.
+    base = delta[:, :1]
+    flips = np.sum(base[1:]*base[:-1], axis=-1, keepdims=True) < 0.
+    lifted = base.copy()
+    lifted[1:] *= np.cumprod(np.where(flips, -1., 1.), axis=0)
+    delta *= np.where(np.sum(delta*lifted, axis=-1, keepdims=True) < 0., -2., 2.)
+    terms = [delta.reshape(*delta.shape[:2], -1)]
+    for side in 'LR':
+        clav, top, fore, hand = u.ARMS[side]
+        i, j = ARM.index(clav), ARM.index(top)
+        scale = (u.norm(pos[:, fore])+u.norm(pos[:, hand]))[:, None, None]
+        if np.any(scale < 1.e-6):
+            raise ValueError('Missing arm length')
+        def elbow(x):
+            return ER.qrot(x[:, :, i], pos[:, None, top]+ER.qrot(x[:, :, j], pos[:, None, fore]))
+        terms.append((elbow(current)-elbow(guide[:, None]))/scale)
+    return np.concatenate(terms, axis=-1)
+
+
+def motion_prior(diag, rhs, residual, jac, weight):
+    """Accumulate the Gauss-Newton blocks for changes in a pose error over time.
+
+    jac[t, parameter, component] is local to key t. Each edge compares
+    the two endpoint errors in the same frame, e.g. elbow relative to
+    the clavicle in chest space. This preserves reference motion even
+    when the target skeleton needs a different, nearly constant offset.
+    Return the upper off-diagonal blocks for band_solve.
+    """
+    n, size = rhs.shape
+    if (residual.ndim != 2 or residual.shape[0] != n
+            or jac.shape != (n, size, residual.shape[1])):
+        raise ValueError('Incompatible motion residual and Jacobian')
+    delta = np.diff(residual, axis=0)
+    weight = np.broadcast_to(weight, delta.shape)
+    a = jac[:-1]*weight[:, None]
+    b = jac[1:]*weight[:, None]
+    diag[:-1] += a@a.transpose(0, 2, 1)
+    diag[1:] += b@b.transpose(0, 2, 1)
+    rhs[:-1] += np.einsum('ijk,ik->ij', a, delta*weight)
+    rhs[1:] -= np.einsum('ijk,ik->ij', b, delta*weight)
+    return -a@b.transpose(0, 2, 1)
+
+
+def band_solve(diag, reg, rhs, cross=None):
     """Block elimination for a symmetric positive definite pentadiagonal system."""
     n, size = rhs.shape
     eye = np.eye(size)
     d = diag.copy()+np.diag(reg)[:, None, None]*eye
     b = np.diag(reg, 1)[:, None, None]*eye
+    if cross is not None:
+        if cross.shape != b.shape:
+            raise ValueError('Expected one square block per adjacent key pair')
+        b += cross
     c = np.diag(reg, 2)
     y = rhs.copy()
     back = np.empty_like(d)
@@ -440,6 +507,15 @@ def solve_arm_chain(pos, raw, target, make_solver, *, fixed=None, verbose=False)
     n = len(raw)
     if n < 3 or pos.shape != (n, 99, 3) or raw.shape != (n, 99, 4):
         raise ValueError('Expected a complete 99-track STB action')
+    lock = target.get('fixed_weapon', False)
+    if lock:
+        if fixed is not None or not target['shared'] or ARM[:4] != list(u.ARMS['L']):
+            raise ValueError('A fixed hilt requires the original unsplit two-hand template')
+        ancestor = u.WEAPON
+        while ancestor >= 0:
+            if ancestor in u.ARMS['L'] or ancestor in TWIST:
+                raise ValueError('Editable bone in the weapon chain')
+            ancestor = ER.S_PARENTS[ancestor]
     solver = make_solver(pos, raw.copy(), target)
     solver.floor = {}
     p, q = ER.fk(ER.S_PARENTS, pos, raw)
@@ -482,6 +558,12 @@ def solve_arm_chain(pos, raw, target, make_solver, *, fixed=None, verbose=False)
         jac = (f[:, 1:]-f[:, :1])*10000.
         mat = jac@jac.transpose(0, 2, 1)
         rhs = -np.einsum('ijk,ik->ij', jac, f[:, 0])
+        cross = None
+        if 'motion_reference' in target:
+            trial = ER.qmul(current[:, None], u.qexp(d+bump))
+            obs = arm_motion_residual(pos, trial, target['motion_reference'])
+            derivative = (obs[:, 1:]-obs[:, :1])*10000.
+            cross = motion_prior(mat, rhs, obs[:, 0], derivative, 1./target['sample_dt'])
         motion = u.qlog(ER.qmul(ER.qinv(current[:-1]), current[1:])).reshape(n-1, dim)
         if solver.final or target.get('brake', 0.) > 0.:
             speed = u.norm(motion.reshape(n-1, -1, 3)).max(1)
@@ -522,7 +604,12 @@ def solve_arm_chain(pos, raw, target, make_solver, *, fixed=None, verbose=False)
         if fixed is not None:
             mat[0] += 1.e8*np.eye(dim)
             rhs[0] = 0.
-        step = band_solve(mat+(1.0 if it < 12 else 2.5)*np.eye(dim), reg, rhs)
+        # Eliminate every right-arm variable. Merely freezing Weapon in its
+        # parent frame still allows a solver to steer the entire sword.
+        free = 3*len(u.ARMS['L']) if lock else dim
+        step = np.zeros_like(rhs)
+        step[:, :free] = band_solve(mat[:, :free, :free]+(1.0 if it < 12 else 2.5)*np.eye(free),
+                                    reg, rhs[:, :free], None if cross is None else cross[:, :free, :free])
         gain = .58 if it < 12 else .37 if it < 54 else .25
         max_step = .165 if it < 24 else .07 if it < 53 else .035 if it < 72 else .026 if target['crossing'] else .02
         step *= np.minimum(gain, max_step/np.maximum(np.max(abs(step), axis=1, keepdims=True), 1.e-9))
@@ -536,6 +623,8 @@ def solve_arm_chain(pos, raw, target, make_solver, *, fixed=None, verbose=False)
             bad = u.norm(v).max(1)
             gain = .38*smoothstep((np.maximum(bad[1:], bad[:-1])-.35)/.42)
             current[1:-1] = ER.qmul(current[1:-1], u.qexp(np.diff(v, axis=0)*gain[:, None, None]))
+        if lock:
+            current[:, 4:] = initial[:, 4:]
         if verbose and it%5 == 0:
             print(it, 'gaps', body.min().round(2), other.min().round(2), 'step', abs(step).max().round(3), flush=True)
     if 'settle' in target:
@@ -548,7 +637,12 @@ def solve_arm_chain(pos, raw, target, make_solver, *, fixed=None, verbose=False)
     continuous_twists(solved, upper_step=28., forearm_step=30., spread_roll=True)
     if fixed is not None:
         solved[0, ARM + TWIST] = fixed[ARM + TWIST]
-    return u.stable_signs(u.unit(solved))
+    result = u.stable_signs(u.unit(solved))
+    if lock:
+        editable = set(u.ARMS['L']) | {j for j in TWIST if 'NPC L ' in ER.S_NAMES[j]}
+        frozen = [j for j in range(len(ER.S_NAMES)) if j not in editable]
+        result[:, frozen] = raw[:, frozen]
+    return result
 
 
 def elbow_overextends(rot):

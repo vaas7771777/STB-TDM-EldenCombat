@@ -44,6 +44,31 @@ class ArmChainTests(unittest.TestCase):
             expected = np.linalg.solve(dense, y.ravel())
             np.testing.assert_allclose(solved.ravel(), expected, rtol=0., atol=1e-11)
 
+    def test_motion_prior_matches_weighted_least_squares(self):
+        rng = np.random.default_rng(59)
+        n, width, features = 19, 5, 7
+        jac = rng.normal(size=(n, width, features))
+        obs = rng.normal(size=(n, features))
+        weights = rng.uniform(.1, 3., size=(n-1, features))
+        blocks = np.zeros((n, width, width))
+        rhs = np.zeros((n, width))
+        cross = z.motion_prior(blocks, rhs, obs, jac, weights)
+        accel = np.diff(np.eye(n), 2, axis=0)
+        reg = np.eye(n)+5*accel.T@accel
+        actual = z.band_solve(blocks, reg, rhs, cross)
+        design = np.zeros(((n-1)*features, n*width))
+        for i, w in enumerate(weights):
+            edge = design[i*features:(i+1)*features]
+            edge[:, i*width:(i+1)*width] = -w[:, None]*jac[i].T
+            edge[:, (i+1)*width:(i+2)*width] = w[:, None]*jac[i+1].T
+        normal = design.T@design+np.kron(reg, np.eye(width))
+        expected = np.linalg.solve(normal, -design.T@(np.diff(obs, axis=0)*weights).ravel())
+        np.testing.assert_allclose(actual.ravel(), expected, rtol=0., atol=1e-11)
+        # A constant offset can reflect different proportions. It has no velocity.
+        rhs.fill(0.)
+        z.motion_prior(blocks, rhs, np.broadcast_to(obs[0], obs.shape), jac, weights)
+        np.testing.assert_array_equal(rhs, 0.)
+
     def test_elbow_has_a_direction(self):
         rotation = np.zeros((2, 99, 4))
         rotation[:, :, 3] = 1.
