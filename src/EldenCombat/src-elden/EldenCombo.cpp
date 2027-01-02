@@ -9,6 +9,7 @@
 #undef ERROR
 #ifdef TSW_STB_PORT
 #	include "../src-stb/AttackDamage.h"
+#	include "PoseSmoothing.h"
 #	include "Spellsword.h"
 #	include "STBWeaponSets.h"
 #endif
@@ -1355,6 +1356,9 @@ namespace EldenCombo
 		{
 			static void thunk(RE::PlayerCharacter* a_this, float a_delta)
 			{
+#ifdef TSW_STB_PORT
+				PoseSmoothing::Frame(a_this, a_delta);
+#endif
 				func(a_this, a_delta);
 				Update(a_this, a_delta);
 			}
@@ -1453,6 +1457,9 @@ namespace EldenCombo
 		}
 		REX::INFO("комбо: заряд силовой по удержанию ПКМ — {}; смешивание старта удара по клипу (blendAttackCombo) — {}",
 			g_settings.charge ? "да" : "нет", g_settings.blend ? "да" : "нет");
+#ifdef TSW_STB_PORT
+		PoseSmoothing::Install(ReadFloat("InertializationMs", 0.f), g_traceOn);
+#endif
 		PlayerUpdate::func = REL::Relocation<std::uintptr_t>(RE::VTABLE_PlayerCharacter[0]).write_vfunc(0xAD, PlayerUpdate::thunk);
 		REX::INFO("комбо: {} (без класса легких {}, силовых {}; сброс через {:.2f} с без атаки); шаг легкой атаки от анимации: {}; проба "
 		          "классов на мече: {}",
@@ -1643,6 +1650,7 @@ namespace EldenCombo
 
 	void ClearTransient()
 	{
+		PoseSmoothing::Reset();
 		Interrupt("смена сохранения");
 		g_pinBlend = false;
 		g_pinTailUntil = 0.0f;
