@@ -197,10 +197,16 @@ def check():
     assert INI["mace"].getint("Paired") == 3
     assert INI["waraxe"].getint("Paired") == 4
     assert not any(path.name.startswith("Club Pair") for path in configs)
+    for other in (SWORD, DAGGER, SHIELD, EMPTY):
+        for hands in ((other, other), (AXE, other), (other, AXE), (other, MACE), (MACE, other)):
+            assert not all(matches(c, hands, {}) for c in idle_rules), hands
+            checked += 1
     for right in [AXE, MACE, *clubs]:
         for left in [AXE, MACE, *clubs]:
             hands = (right, left)
-            assert all(matches(c, hands, {}) for c in idle_rules) == (AXE not in hands)
+            assert all(matches(c, hands, {}) for c in idle_rules) == (right[0] == left[0])
+            if right[0] == left[0]:
+                assert wins("dw1hm1hmidle.hkx", hands, {}) == root / "Mace Paired Idle"
             assert not all(matches(c, hands, {}, False) for c in idle_rules)
             checked += 1
             types = ["Waraxe" if item == AXE else "Mace" for item in hands]

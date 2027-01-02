@@ -11,8 +11,7 @@ import retarget_mesh_check as mesh
 from retarget_waraxe import a, jobs, pairs, u
 
 
-def audit(root, body, metal):
-    model = mesh.body(body)
+def weapon_shapes(metal):
     original = {cat: a.MESHES[cat] for cat in ('Waraxe', 'Mace')}
     try:
         if metal == 'iron':
@@ -23,6 +22,12 @@ def audit(root, body, metal):
         a.MESHES.update(original)
     if not all(shapes.values()):
         raise ValueError('Missing axe, mace or club geometry')
+    return shapes
+
+
+def audit(root, body, metal):
+    model = mesh.body(body)
+    shapes = weapon_shapes(metal)
     report, clips, weapons = {}, {}, {}
 
     def load(name, path, right, left):

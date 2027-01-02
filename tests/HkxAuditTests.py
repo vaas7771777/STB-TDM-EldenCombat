@@ -202,11 +202,36 @@ class GroundAnatomyTests(unittest.TestCase):
                 self.assertLess(between(direction(low, mid), direction(chest, neck)), 37., path)
                 self.assertLess(between(direction(low, neck), (0., 0., 1.)), 69., path)
 
+    def paired_paths(self):
+        for cat, steps in (("Waraxe", 4), ("Mace", 3)):
+            for step in range(1, steps+1):
+                yield self.root/f"{cat} Paired{step}"/"DW1HM1HM_PowerAttack.hkx"
+            yield self.root/f"{cat} Paired1"/"1HMLeftHand_AttackForwardSprint.hkx"
+
+    def test_paired_chest_and_guard(self):
+        # Model +Y in the Spine2 bind frame. Compare with the Spine-Neck
+        # chord, so a whole-body lean or a turn is not counted as arching.
+        forward = (-.000002573, .991033479, .133613784)
+        cal = {"parents": self.parents}
+        idle = Clip((self.root/"Mace Paired Idle"/"dw1hm1hmidle.hkx").read_bytes())
+        for path in self.paired_paths():
+            c = Clip(path.read_bytes())
+            still = [ORIGIN]*c.frames
+            for i in range(c.frames):
+                low, chest, neck = (frame_at(c, cal, still, j, None, i*c.dt) for j in (24, 26, 35))
+                axis = [b-a for a, b in zip(low[0], neck[0])]
+                face = [b-a for a, b in zip(chest[0], apply(chest, forward))]
+                extension = sum(a*b for a, b in zip(face, axis))/math.hypot(*axis)
+                self.assertLess(abs(extension), math.sin(math.radians(12)), (path, i))
+            # The root and COM keep their own motion. The spine, cervical
+            # joints, shoulders and wrists should settle in the equipped pose.
+            for j in (24, 25, 26, 27, 30, 35, 36, 38, 39):
+                finish = frame_at(c, cal, still, j, None, c.duration)
+                rest = frame_at(idle, cal, [ORIGIN]*idle.frames, j, None, 0.)
+                self.assertLess(angle(norm(finish[1]), norm(rest[1])), 1., (path, j))
+
     def test_dual_shoulder_width_twist_and_sprint_span(self):
-        paths = [self.root/f"Waraxe Paired{i}"/"DW1HM1HM_PowerAttack.hkx" for i in range(1, 5)]
-        paths.extend(self.root/f"{cat} Paired1"/"1HMLeftHand_AttackForwardSprint.hkx"
-                     for cat in ("Waraxe", "Mace"))
-        for path in paths:
+        for path in self.paired_paths():
             c = Clip(path.read_bytes())
             spans = []
             for ls, le, lh, rs, re, rh in self.poses(path, [28, 29, 38, 31, 32, 39]):
@@ -216,9 +241,9 @@ class GroundAnatomyTests(unittest.TestCase):
             if "Sprint" in path.name:
                 self.assertLess(max(spans), 2.3, path)
                 self.assertLess(sum(s > 2. for s in spans)*c.dt, .30, path)
-            for bone in (53, 57):
+            for bone in range(52, 60):
                 q = [norm(c.local(i, bone)[4:8]) for i in range(c.frames)]
-                self.assertLess(max(map(angle, q, q[1:])), 22., (path, bone))
+                self.assertLess(max(map(angle, q, q[1:])), 22. if bone in (53, 57) else 36., (path, bone))
 
 
 class TimingTests(unittest.TestCase):

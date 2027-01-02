@@ -275,6 +275,10 @@ def build(job):
     solved = fit(act, x, clip, verbose)
     for path in paths:
         z.write(source/path, out/path, solved, x, tracks=TRACKS)
+        if act.name.startswith('Paired'):
+            from retarget_paired_posture import refit_generated
+            step = 'run' if act.name == 'PairedRun' else int(act.name.removeprefix('PairedLight'))
+            refit_generated(act.category, step, out/path, verbose)
     print(act.category, act.name, len(paths), 'files', flush=True)
 
 

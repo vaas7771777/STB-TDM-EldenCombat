@@ -1,6 +1,6 @@
 {
-  "name": "Paired Mace Idle (player)",
-  "description": "Общая стойка игрока с двумя булавами, дубинами или их сочетанием.",
+  "name": "Paired Axe and Mace Idle (player)",
+  "description": "Стойка игрока с двумя топорами или парой булав и дубин.",
   "priority": 93700970,
   "conditions": [
     {
@@ -12,20 +12,54 @@
       }
     },
     {
-      "condition": "IsEquippedType",
+      "condition": "OR",
       "requiredVersion": "1.0.0.0",
-      "Type": {
-        "value": 4.0
-      },
-      "Left hand": false
-    },
-    {
-      "condition": "IsEquippedType",
-      "requiredVersion": "1.0.0.0",
-      "Type": {
-        "value": 4.0
-      },
-      "Left hand": true
+      "Conditions": [
+        {
+          "condition": "AND",
+          "requiredVersion": "1.0.0.0",
+          "Conditions": [
+            {
+              "condition": "IsEquippedType",
+              "requiredVersion": "1.0.0.0",
+              "Type": {
+                "value": 4.0
+              },
+              "Left hand": false
+            },
+            {
+              "condition": "IsEquippedType",
+              "requiredVersion": "1.0.0.0",
+              "Type": {
+                "value": 4.0
+              },
+              "Left hand": true
+            }
+          ]
+        },
+        {
+          "condition": "AND",
+          "requiredVersion": "1.0.0.0",
+          "Conditions": [
+            {
+              "condition": "IsEquippedType",
+              "requiredVersion": "1.0.0.0",
+              "Type": {
+                "value": 3.0
+              },
+              "Left hand": false
+            },
+            {
+              "condition": "IsEquippedType",
+              "requiredVersion": "1.0.0.0",
+              "Type": {
+                "value": 3.0
+              },
+              "Left hand": true
+            }
+          ]
+        }
+      ]
     }
   ]
 }

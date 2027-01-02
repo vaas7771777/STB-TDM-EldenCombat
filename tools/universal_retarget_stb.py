@@ -49,6 +49,109 @@ def _swing(a, b):
     return axis*(angle/np.maximum(sine, 1.e-10))[..., None]
 
 
+def rotation_mix(a, b, weight):
+    """Shortest arc interpolation, also for antipodal representations of one pose."""
+    relative = u.qlog(ER.qmul(ER.qinv(a), b))
+    return ER.qmul(a, u.qexp(relative*np.asarray(weight)[..., None]))
+
+
+def spine_basis():
+    """ER global bind rotations and bias of the learned EC mapping in Skyrim bind axes."""
+    pos, rot = zip(*ER.E_REST)
+    _, rest = ER.fk(ER.E_PARENTS, np.array(pos)[None, :, :3], np.array(rot)[None, :, :4])
+    names = [ER.S_NAMES[j] for j in CHEST]
+    source = ER.er_rot(rest)[0, [ER.E_IDX[ER.BODY[n]] for n in names]]
+    learned = np.array([u.legacy.cal['offsets'][n] for n in names])
+    return source, u.unit(ER.qmul(ER.qmul(source, learned), ER.qinv(u.REF_ROT[CHEST])))
+
+
+def chest_pitch(pos, rotation):
+    """Degrees above horizontal and above the normal to the Spine-Neck chord."""
+    p, q = ER.fk(ER.S_PARENTS, pos, rotation)
+    joint = CHEST[-1]
+    forward = ER.qrot(ER.qmul(q[:, joint], ER.qinv(u.REF_ROT[joint])), np.array([0., 1., 0.]))
+    axis = u.unit(p[:, ER.S_IDX['NPC Neck [Neck]']]-p[:, CHEST[0]])
+    return np.degrees(np.arcsin(np.clip(np.stack([forward[:, 2], (forward*axis).sum(-1)], 1), -1., 1.)))
+
+
+def fit_posture(pos, local, source_spine, idle, recovery, *, source_weight=0.):
+    """Remove bind bias, share spinal rotation and ease into the equipped stance.
+
+    source_spine contains synchronized ER world rotations in target coordinates.
+    Blend the corrected STB pose with the synchronized ER reference in one
+    neutral frame. A pre-shaped clip can retain part of its fit. Recovery
+    is a per-frame envelope, held at zero through every weapon contact.
+    """
+    if source_spine.shape != (len(pos), len(CHEST), 4) or recovery.shape != (len(pos),):
+        raise ValueError('Missing synchronized posture reference or recovery envelope')
+    if not 0. <= source_weight <= 1. or not np.all((0 <= recovery) & (recovery <= 1)):
+        raise ValueError('Invalid posture weight')
+    _, world = ER.fk(ER.S_PARENTS, pos, local)
+    _, stance = ER.fk(ER.S_PARENTS, idle[None, :, :3], u.unit(idle[None, :, 4:8]))
+    er_rest, bias = spine_basis()
+    current = ER.qmul(world[:, CHEST], ER.qinv(u.REF_ROT[CHEST]))
+    source = ER.qmul(source_spine, ER.qinv(er_rest))
+    # Keep existing lean and trajectory constraints on direct transfers.
+    target = ER.qmul(current, ER.qinv(bias))
+    if source_weight:
+        target = rotation_mix(target, source, source_weight)
+    # Spread the excess in a common frame. Preserve the final chest orientation
+    # so the reach solve need not counter-rotate the hands a second time.
+    low, middle, high = target.transpose(1, 0, 2)
+    bend = u.qlog(ER.qmul(ER.qinv(middle), high))
+    transfer = bend - _soft_limit(bend, *np.radians([9., 10.]))
+    for _ in range(3):
+        transfer[1:-1] += .25*np.diff(transfer, 2, axis=0)
+    turn = ER.qmul(ER.qmul(middle, u.qexp(transfer)), ER.qinv(middle))
+    low[:] = ER.qmul(u.qexp(.48*u.qlog(turn)), low)
+    middle[:] = ER.qmul(turn, middle)
+    # Follow the player's yaw, excluding residual pelvis pitch and roll. The
+    # COM and feet are never edited. Use a single root-space target per chain.
+    parent = ER.S_PARENTS[CHEST[0]]
+    yaw = ER.qmul(world[:, 0], ER.qinv(stance[:, 0]))
+    yaw[:, :2] = 0.
+    if np.any(u.norm(yaw) < .1):
+        raise ValueError('Ambiguous stance heading')
+    yaw = u.unit(yaw)
+    goal = ER.qmul(yaw[:, None], stance[:, CHEST])
+    spine = rotation_mix(ER.qmul(target, u.REF_ROT[CHEST]), goal, recovery[:, None])
+    parents = np.concatenate((world[:, parent, None], spine[:, :-1]), 1)
+    out = local.copy()
+    out[:, CHEST] = ER.qmul(ER.qinv(parents), spine)
+    # Correct retraction in the chest frame. Leave a forward reaching shoulder
+    # free, preserving the existing left/right asymmetry during a crossing.
+    clav = local[:, CLAVICLES]
+    depth = shoulder_points(pos, clav)[..., 1]
+    rest_clav = u.unit(idle[None, CLAVICLES, 4:8])
+    neutral = shoulder_points(idle[None, :, :3], rest_clav)[..., 1]
+    amount = .50*np.clip((neutral-depth)/3.2, 0., 1.)
+    amount[1:-1] += .25*np.diff(amount, 2, axis=0)
+    amount += (1.-amount)*recovery[:, None]
+    out[:, CLAVICLES] = rotation_mix(clav, rest_clav, amount)
+    clav_world = ER.qmul(spine[:, -1, None], out[:, CLAVICLES])
+    out[:, UPPER_ARMS] = ER.qmul(ER.qinv(clav_world), world[:, UPPER_ARMS])
+    # Let the arms follow the body into guard after the last strike.
+    arm = [i for chain in u.ARMS.values() for i in chain[1:]]
+    out[:, arm] = rotation_mix(out[:, arm], u.unit(idle[None, arm, 4:8]), recovery[:, None])
+    neck, head = [ER.S_IDX[name] for name in ('NPC Neck [Neck]', 'NPC Head [Head]')]
+    gaze = rotation_mix(world[:, head], ER.qmul(yaw, stance[:, head]), recovery)
+    # A hard gaze limit on a fast crossing would give the head the chest's
+    # angular velocity. Smooth just the correction in world space instead.
+    limiting = fit_head(spine[:, -1], gaze)
+    capped = ER.qmul(spine[:, -1], ER.qmul(limiting[:, 0], limiting[:, 1]))
+    correction = u.qlog(ER.qmul(capped, ER.qinv(gaze)))
+    for _ in range(12):
+        correction[1:-1] += .25*np.diff(correction, 2, axis=0)
+    gaze = ER.qmul(u.qexp(correction), gaze)
+    cervical = fit_head(spine[:, -1], gaze, preserve_look=True)
+    # Matching the gaze alone leaves a different neck/head split at rest.
+    # Recover the idle split without shifting the gaze we just fitted.
+    out[:, neck] = rotation_mix(cervical[:, 0], u.unit(idle[None, neck, 4:8]), recovery)
+    look = ER.qmul(cervical[:, 0], cervical[:, 1])
+    out[:, head] = ER.qmul(ER.qinv(out[:, neck]), look)
+    return u.stable_signs(u.unit(out))
+
+
 def fit_spine(pos, local, reference, *, lean_limit=None):
     """Adapt spine curvature to the ratio of spine length to arm length.
 
@@ -248,7 +351,7 @@ class PairSolver(CoupledSolver):
         return np.concatenate([base,((span-np.clip(span,23.45,31.65))/.055)[...,None]],axis=-1)
 
 
-def continuous_twists(rot, *, upper_step=None):
+def continuous_twists(rot, *, upper_step=None, forearm_step=None):
     """Unwrap first. Multiplying principal angles by 0.5 creates a 180 degree jump at +/-pi."""
     from gen_ec_anims import ARM_TWIST, FOREARM_TWIST1, FOREARM_TWIST2, UPPERARM_TWIST1
     rest = ER.S_REF
@@ -261,12 +364,14 @@ def continuous_twists(rot, *, upper_step=None):
             delta = ER.qmul(rot[:, bone], ER.qinv(rest[bone, 4:8]))
             angle = np.unwrap(2*np.arctan2(delta[:, :3] @ local, delta[:, 3]))
             angle -= np.round(np.median(angle)/(2*np.pi))*(2*np.pi)
-            if upper_step is not None and bone == upper:
+            step = upper_step if bone == upper else forearm_step
+            if step is not None:
+                scale_max = max(abs(scale) for _, scale in twists)
                 # The swing/twist decomposition is ill-conditioned when the
                 # arm points back along its bind axis. Spread only the fast
                 # part of the unwrapped roll, never the hand or weapon tracks.
                 for _ in range(10):
-                    fast = np.abs(np.diff(angle)*UPPERARM_TWIST1) > np.radians(upper_step)
+                    fast = np.abs(np.diff(angle)*scale_max) > np.radians(step)
                     if not fast.any():
                         break
                     mask = fast[:-1] | fast[1:]

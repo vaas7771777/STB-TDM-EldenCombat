@@ -194,7 +194,17 @@ def emit(path,pos,rot,duration,events):
     print(path.parent.name,path.name,clip.frames,round(duration,4),flush=True)
 
 
+def ground_timing(cat):
+    index = SETS[cat][0]
+    steps = [er.action(index, action, False) for action in ACTIONS[:3]]
+    left = np.array([d['cancel_left'] for d in steps])
+    windows = np.round(CYCLE[cat]*left/left.sum(),5)
+    windows[-1] += CYCLE[cat]-windows.sum()
+    return steps, left, windows
+
+
 def ground(cat):
+    from retarget_paired_posture import refit_generated
     if cat == 'Mace':
         import paired_anatomy
         idle = OAR/'Mace Paired Idle'
@@ -202,13 +212,10 @@ def ground(cat):
         (STAGE/idle/'config.json').write_bytes((MOD/idle/'config.json').read_bytes())
         paired_anatomy.build_idle(STAGE/idle/'dw1hm1hmidle.hkx')
     index = SETS[cat][0]
-    steps = [er.action(index, action, False) for action in ACTIONS[:3]]
-    left = np.array([d['cancel_left'] for d in steps])
-    windows = np.round(CYCLE[cat]*left/left.sum(),5)
-    windows[-1] += CYCLE[cat]-windows.sum()
+    steps, _, windows = ground_timing(cat)
     for i,action in enumerate(ACTIONS[:3]):
         w = index
-        d = er.action(w,action,False)
+        d = steps[i]
         key = d['source']
         pos,rot = load_fit(cat, action)
         hits = dlc.hit_nodes(w,action,key,False)
@@ -234,6 +241,7 @@ def ground(cat):
         events += [(tm,'animmotion %.2f %.2f %.2f'%tuple(pt)) for tm,pt in zip(clock,path)]
         target = folder(cat,'Paired'+str(i+1))/CW
         emit(target,u.interpolate(pos,t),u.interpolate(rot,t,True),duration,events)
+        refit_generated(cat, i+1, target)
 
 
 def jumping(cat):

@@ -52,10 +52,10 @@ def interpolate(x, frames):
     return u.interpolate(x[:, :, :3], keys), u.interpolate(x[:, :, 4:8], keys, True)
 
 
-def blend(first, second, start, duration, count):
+def blend(first, second, start, duration, count, *, outgoing=1., incoming=1.):
     seconds = np.linspace(0, duration, count)
-    a_pos, a_rot = interpolate(first[1], (seconds+start)/first[0].dt)
-    b_pos, b_rot = interpolate(second[1], seconds/second[0].dt)
+    a_pos, a_rot = interpolate(first[1], (seconds*outgoing+start)/first[0].dt)
+    b_pos, b_rot = interpolate(second[1], seconds*incoming/second[0].dt)
     t = (seconds/duration)[:, None, None]
     b_rot *= np.where((a_rot*b_rot).sum(-1, keepdims=True) < 0, -1., 1.)
     return (1-t)*a_pos+t*b_pos, u.unit((1-t)*a_rot+t*b_rot)
