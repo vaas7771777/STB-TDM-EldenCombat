@@ -274,7 +274,9 @@ def refine_combo(cat, step, pos, rotations, hits, dt, geometry):
 
 def optimize(cat, pos, raw, goal, geometry, phase, verbose, solver_class, joints):
     n = len(pos)
-    grip = u.Grip((-20, 20), geometry, None, geometry, weapon_limb_checks=True)
+    # A single-hand attack must not solve against a phantom second weapon.
+    grip = (geometry if isinstance(geometry, u.Grip) else
+            u.Grip((-20, 20), geometry, None, geometry, weapon_limb_checks=True))
     names = [er.S_NAMES[j] for j in joints]
     def make(t):
         p = u.interpolate(pos, t)
@@ -301,9 +303,13 @@ def optimize(cat, pos, raw, goal, geometry, phase, verbose, solver_class, joints
     regular += 130*np.diff(B, 2, axis=0).T@np.diff(B, 2, axis=0)
     prior = np.kron(regular, np.eye(dim)) + .2*np.eye(size)
     landing = cat == 'Waraxe' and phase == 'full'
-    for it in range(27 if landing or phase == 'run' else 17):
+    ground_fit = phase == 'anatomy'
+    iterations = 35 if ground_fit else (27 if landing or phase == 'run' else 17)
+    for it in range(iterations):
         solver.bend_weight = min(10., max(0., (it-10)*1.25)) if landing else 10.
         subdiv = 1 if it < 3 else 2 if it < 6 else 4 if it < 10 else 8
+        if ground_fit:
+            subdiv = 1 if it < 13 else 2 if it < 26 else 4
         delta = (B@control).reshape(n, -1, 3)
         f = solver.features(ids, delta[:, None]+bump)
         J = ((f[:, 1:]-f[:, :1])*10000).transpose(0, 2, 1)
@@ -330,6 +336,8 @@ def optimize(cat, pos, raw, goal, geometry, phase, verbose, solver_class, joints
         if verbose:
             print(it, low.round(3), np.max(abs(control)).round(2),flush=True)
         margin = .32
+        if ground_fit:
+            margin = .75
         bd = np.nonzero(body < margin)
         ot = np.nonzero(other < margin)
         which = np.concatenate([bd[0], ot[0]])
@@ -340,10 +348,19 @@ def optimize(cat, pos, raw, goal, geometry, phase, verbose, solver_class, joints
             C = (sample[:, 1:]-sample[:, :1])*10000
             C = (weights[which, :, None]*C[:, None, :]).reshape(len(which), -1)
             scale = (1.5 if it < 4 else 6. if it < 8 else 45.)/subdiv
+            if ground_fit:
+                scale = (3. if it < 5 else 18. if it < 16 else 65.)/subdiv
             A += scale*(C.T@C)
             rhs += scale*C.T@(margin-sample[:, 0])
         step = np.linalg.solve(A + np.eye(size)*(.8 if it<6 else 2.), rhs).reshape(control.shape)
-        control += step*min(.65 if it < 7 else .4, .115/max(abs(step).max(), 1.e-9))
+        if ground_fit:
+            # A deeply embedded blade should not freeze the rest of the
+            # sequence. Restrict each spline control's update separately.
+            limit = .16 if it < 10 else .09 if it < 24 else .05
+            control += step*np.minimum(.55 if it < 10 else .32,
+                                       limit/np.maximum(np.max(abs(step), axis=1, keepdims=True), 1.e-9))
+        else:
+            control += step*min(.65 if it < 7 else .4, .115/max(abs(step).max(), 1.e-9))
     q = solver.rotations((B@control).reshape(n, -1, 3))
     continuous_twists(q)
     return u.stable_signs(u.unit(q))

@@ -34,6 +34,84 @@ def skyrim_shoulders(raw):
     return corrected
 
 
+def _soft_limit(v, knee, tail):
+    """Keep the original small rotations, taper large swings without a hard stop."""
+    angle = u.norm(v)
+    limit = np.minimum(angle, knee) + tail*np.tanh(np.maximum(angle-knee, 0.)/tail)
+    return v*(limit/np.maximum(angle, 1.e-10))[..., None]
+
+
+def _swing(a, b):
+    """Shortest rotation vector between two non-antipodal bone axes."""
+    axis = np.cross(a, b)
+    sine = u.norm(axis)
+    angle = np.arctan2(sine, np.sum(a*b, axis=-1))
+    return axis*(angle/np.maximum(sine, 1.e-10))[..., None]
+
+
+def fit_spine(pos, local, reference, *, lean_limit=None):
+    """Adapt spine curvature to the ratio of spine length to arm length.
+
+    reference is a synchronized joint array in target axes (arbitrary units).
+    Shorten excessive curvature around the spine chord, not around world up.
+    Apply an optional whole-trunk lean limit independently of the bend.
+    The pelvis, legs and translations stay untouched.
+    """
+    p, q = ER.fk(ER.S_PARENTS, pos, local)
+    chain = CHEST + [35]
+    def relative_length(points):
+        arm = np.mean([u.norm(points[:, h]-points[:, f])+u.norm(points[:, f]-points[:, s])
+                       for _, s, f, h in u.ARMS.values()], axis=0)
+        spine = u.norm(np.diff(points[:, chain], axis=1)).sum(axis=1)
+        if np.any(arm < 1.e-6) or np.any(spine < 1.e-6):
+            raise ValueError('Missing spine or arm landmarks')
+        return spine/arm
+    ratio = np.minimum(1., relative_length(reference)/relative_length(p))
+    bones = np.diff(p[:, chain], axis=1)
+    chord = u.unit(bones.sum(axis=1))
+    axes = u.unit(bones)
+    bend = u.norm(_swing(axes[:, 0], axes[:, 2]))
+    excess = np.clip((bend-np.radians(12.))/np.radians(27.), 0., 1.)
+    amount = (1.-ratio**1.6)*excess**2*(3.-2.*excess)
+    adjust = _swing(axes, chord[:, None])*amount[:, None, None]
+    lift = np.zeros_like(chord)
+    if lean_limit is not None:
+        to_up = _swing(chord, np.array([0., 0., 1.]))
+        lift = to_up-_soft_limit(to_up, *np.radians(lean_limit))
+    for v in (adjust, lift):
+        for _ in range(3):
+            v[1:-1] = .25*v[:-2]+.5*v[1:-1]+.25*v[2:]
+    world = ER.qmul(u.qexp(lift)[:, None], ER.qmul(u.qexp(adjust), q[:, CHEST]))
+    parent = np.concatenate((q[:, ER.S_PARENTS[CHEST[0]], None], world[:, :-1]), axis=1)
+    out = local.copy()
+    out[:, CHEST] = ER.qmul(ER.qinv(parent), world)
+    return out
+
+
+def fit_clavicles(pos, calibrated):
+    """Bound shoulder travel after the Skyrim basis change, preserving arm direction."""
+    delta = u.qlog(ER.qmul(ER.qinv(REST), calibrated[:, CLAVICLES]))
+    delta = _soft_limit(delta, *np.radians([20., 15.]))
+    # Find the largest safe fraction of the swing for each side. Leave room
+    # at both edges for interpolation and avoid frame-wise clamp chatter.
+    lo, hi = np.zeros(delta.shape[:2]), np.ones(delta.shape[:2])
+    for _ in range(10):
+        frac = (lo+hi)*.5
+        probe = ER.qmul(REST, u.qexp(frac[..., None]*delta))
+        pts = shoulder_points(pos, probe)
+        pts[..., 0] *= [-1., 1.]
+        valid = np.all((pts >= [11.95, -8., 104.]) & (pts <= [15.15, 4., 111.5]), axis=-1)
+        lo, hi = np.where(valid, frac, lo), np.where(valid, hi, frac)
+    for _ in range(4):
+        lo[1:-1] = np.minimum(lo[1:-1], .25*lo[:-2]+.50*lo[1:-1]+.25*lo[2:])
+    out = calibrated.copy()
+    new = ER.qmul(REST, u.qexp(lo[..., None]*delta))
+    change = ER.qmul(ER.qinv(new), calibrated[:, CLAVICLES])
+    out[:, UPPER_ARMS] = ER.qmul(change, calibrated[:, UPPER_ARMS])
+    out[:, CLAVICLES] = new
+    return out
+
+
 def shoulder_points(offsets, q):
     """Shoulder centres in the bind-pose chest frame, independent of lean and root motion."""
     spine = CHEST[-1]
@@ -134,13 +212,21 @@ def _smooth_head(q):
     return out
 
 
-def fit_head(chest,target):
+def fit_head(chest,target, *, preserve_look=False):
     # Avoid rotating all the way around when the retargeted torso turns
     # farther than its source. Split the swing across both cervical joints.
     NECK, HEAD = ER.S_IDX['NPC Neck [Neck]'], ER.S_IDX['NPC Head [Head]']
     neck0,head0=u.unit(ER.S_REF[[NECK,HEAD],4:8].astype(float))
     rest=ER.qmul(neck0,head0)
-    local=ER.qmul(ER.qinv(chest),_smooth_head(_smooth_head(target)))
+    filtered = _smooth_head(target)
+    if preserve_look:
+        # Already calibrated ground attacks have large but intentional
+        # head turns. Keep their direction, distributing it over both joints.
+        local = ER.qmul(ER.qinv(chest), filtered)
+        turn = u.qlog(ER.qmul(local, ER.qinv(rest)))
+        neck = ER.qmul(u.qexp(turn*.46), neck0)
+        return np.stack([neck, ER.qmul(ER.qinv(neck), local)], axis=1)
+    local=ER.qmul(ER.qinv(chest),_smooth_head(filtered))
     turn=u.qlog(ER.qmul(local,ER.qinv(rest)))
     size=u.norm(turn)
     threshold,tail=np.radians([65.,18.])
@@ -162,7 +248,7 @@ class PairSolver(CoupledSolver):
         return np.concatenate([base,((span-np.clip(span,23.45,31.65))/.055)[...,None]],axis=-1)
 
 
-def continuous_twists(rot):
+def continuous_twists(rot, *, upper_step=None):
     """Unwrap first. Multiplying principal angles by 0.5 creates a 180 degree jump at +/-pi."""
     from gen_ec_anims import ARM_TWIST, FOREARM_TWIST1, FOREARM_TWIST2, UPPERARM_TWIST1
     rest = ER.S_REF
@@ -175,6 +261,16 @@ def continuous_twists(rot):
             delta = ER.qmul(rot[:, bone], ER.qinv(rest[bone, 4:8]))
             angle = np.unwrap(2*np.arctan2(delta[:, :3] @ local, delta[:, 3]))
             angle -= np.round(np.median(angle)/(2*np.pi))*(2*np.pi)
+            if upper_step is not None and bone == upper:
+                # The swing/twist decomposition is ill-conditioned when the
+                # arm points back along its bind axis. Spread only the fast
+                # part of the unwrapped roll, never the hand or weapon tracks.
+                for _ in range(10):
+                    fast = np.abs(np.diff(angle)*UPPERARM_TWIST1) > np.radians(upper_step)
+                    if not fast.any():
+                        break
+                    mask = fast[:-1] | fast[1:]
+                    angle[1:-1] += .28*np.diff(angle, 2)*mask
             for target, scale in twists:
                 rot[:, target] = ER.qmul(u.qexp(angle[:, None]*scale*axis), rest[target, 4:8])
 
@@ -323,17 +419,21 @@ def solve(action, rows, seed, profile, segments, iterations, clip):
     return solved, metrics
 
 
-def write(source, target, solved, canonical):
+def write(source, target, solved, canonical, *, tracks=EDIT):
     data, rows, mapping, full = a.read_interleaved(source)
     intro = 'Intro' in source.stem
     ref = canonical[:1] if intro else canonical
     if mapping != list(range(99)) or (not intro and rows.shape != ref.shape):
         raise ValueError(f'Unsupported variant {source}')
+    if not set(tracks).issubset(EDIT):
+        raise ValueError('Track outside the editable upper body')
+    # Directional templates have different finger curls. They need not
+    # match the canonical clip and remain byte-identical unless selected.
     frozen = [i for i in range(99) if i not in EDIT]
     if (not np.allclose(full[:, :, :3], ref[:, :, :3], atol=.004)
             or not np.allclose(abs((full[:, frozen, 4:8]*ref[:, frozen, 4:8]).sum(-1)), 1, atol=.0005)):
         raise ValueError(f'Incompatible directional template {source}')
-    rows[:, EDIT, 4:8] = (solved[:1] if intro else solved)[:, EDIT]
+    rows[:, tracks, 4:8] = (solved[:1] if intro else solved)[:, tracks]
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(data)
     saved = target.read_bytes()
@@ -341,7 +441,7 @@ def write(source, target, solved, canonical):
         raise ValueError(target)
     offset = u.transform_offset(data, rows)
     keep = np.ones(rows.shape, dtype=bool)
-    keep[:, EDIT, 4:8] = False
+    keep[:, tracks, 4:8] = False
     original = source.read_bytes()
     end = offset+rows.nbytes
     if (original[:offset] != saved[:offset] or original[end:] != saved[end:]

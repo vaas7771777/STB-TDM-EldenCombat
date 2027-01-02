@@ -1,4 +1,4 @@
-"""Rebuild the fitted mace/club moves and preserve the original EC axes and sprints.
+"""Rebuild the fitted mace/club moves and preserve the fitted EC axes and sprints.
 Run with Blender Python from the STB workspace. Inputs are the local c0000,
 Tarnished export, STB skeleton/meshes and the shared EC conversion tools.
 """
@@ -281,7 +281,7 @@ def jumping(cat):
 
 
 def build():
-    # Keep original animations and the shipped combo/transition clocks
+    # Keep retarget_waraxe output and the shipped combo/transition clocks
     # verbatim. Clubs and maces resolve to the same type-4 folders.
     for rel in (INI, OAR/'Mace Paired1'/RUN):
         (STAGE/rel).parent.mkdir(parents=True, exist_ok=True)

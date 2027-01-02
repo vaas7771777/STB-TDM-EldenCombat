@@ -176,6 +176,51 @@ class ShortWeaponTests(unittest.TestCase):
                     self.assertLess(max(map(math.dist, points, [ORIGIN]*len(points))), 4.5, (path, hand))
 
 
+class GroundAnatomyTests(unittest.TestCase):
+    root = ROOT/"mods/Elden Combat"/OAR
+    parents = {0: -1, 4: 0, 5: 4, 24: 4, 25: 24, 26: 25, 27: 26, 28: 27,
+               29: 28, 38: 29, 30: 26, 31: 30, 32: 31, 39: 32, 35: 26, 36: 35}
+
+    def poses(self, path, bones):
+        clip = Clip(path.read_bytes())
+        still = [ORIGIN]*clip.frames
+        for i in range(clip.frames):
+            yield [frame_at(clip, {"parents": self.parents}, still, bone, None, i*clip.dt)[0]
+                   for bone in bones]
+
+    def test_waraxe_heavy_recovery(self):
+        def between(v, w):
+            dot = sum(a*b for a, b in zip(v, w))/(math.hypot(*v)*math.hypot(*w))
+            return math.degrees(math.acos(max(-1., min(1., dot))))
+
+        def direction(a, b):
+            return [y-x for x, y in zip(a, b)]
+
+        for suffix in ("", " Heavy1 Charge", " Heavy2", " Heavy2 Charge"):
+            path = self.root/("Waraxe"+suffix)/"1HM_AttackPower.hkx"
+            for low, mid, chest, neck in self.poses(path, [24, 25, 26, 35]):
+                self.assertLess(between(direction(low, mid), direction(chest, neck)), 37., path)
+                self.assertLess(between(direction(low, neck), (0., 0., 1.)), 69., path)
+
+    def test_dual_shoulder_width_twist_and_sprint_span(self):
+        paths = [self.root/f"Waraxe Paired{i}"/"DW1HM1HM_PowerAttack.hkx" for i in range(1, 5)]
+        paths.extend(self.root/f"{cat} Paired1"/"1HMLeftHand_AttackForwardSprint.hkx"
+                     for cat in ("Waraxe", "Mace"))
+        for path in paths:
+            c = Clip(path.read_bytes())
+            spans = []
+            for ls, le, lh, rs, re, rh in self.poses(path, [28, 29, 38, 31, 32, 39]):
+                self.assertTrue(23. < math.dist(ls, rs) < 32., path)
+                arm = (math.dist(ls, le)+math.dist(le, lh)+math.dist(rs, re)+math.dist(re, rh))/2
+                spans.append(math.dist(lh, rh)/arm)
+            if "Sprint" in path.name:
+                self.assertLess(max(spans), 2.3, path)
+                self.assertLess(sum(s > 2. for s in spans)*c.dt, .30, path)
+            for bone in (53, 57):
+                q = [norm(c.local(i, bone)[4:8]) for i in range(c.frames)]
+                self.assertLess(max(map(angle, q, q[1:])), 22., (path, bone))
+
+
 class TimingTests(unittest.TestCase):
     def test_equal_counts_wrong_hand(self):
         c = sample([(t, "HitFrame.Left" if tag == "HitFrame" else tag) for t, tag in swing()])
