@@ -1,12 +1,10 @@
-"""Rebuild STB player dual axes, maces and the two-club test override.
+"""Rebuild the fitted mace/club moves and preserve the original EC axes and sprints.
 Run with Blender Python from the STB workspace. Inputs are the local c0000,
 Tarnished export, STB skeleton/meshes and the shared EC conversion tools.
 """
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
-import json
 from pathlib import Path
-import struct
 
 import numpy as np
 import universal_retarget_stb as z
@@ -26,25 +24,11 @@ OAR = Path('meshes/actors/character/animations/OpenAnimationReplacer/STB Elden C
 INI = Path('SKSE/Plugins/STB_EldenMovesets.ini')
 CW = 'DW1HM1HM_PowerAttack.hkx'
 RUN = '1HMLeftHand_AttackForwardSprint.hkx'
-CLUBS = ('16DDB', '16DDF', '17765', '19945')
-SETS = {'Waraxe': (2, 12), 'Mace': (18, 18), 'Club': (2, 2)}
+# Only the Reaper combo and jumps use a retargeted source. Do not mix in
+# cached experimental greatsword poses when assembling the current set.
+SETS = {'Mace': (18, 18)}
 JUMPS = ('JumpAttackLight', 'STB_JumpAttackLandLight', 'STB_JumpAttackLandLightShort')
 ACTIONS = ['PairedLight1','PairedLight2','PairedLight3','PairedRun','PairedJump','PairedJumpLand','PairedJumpLandShort']
-
-
-def original_alias(number):
-    # TAE type 1 contains a pointer and then the full source ID. The legacy
-    # Tarnished reader interprets the pointer itself as an animation ID.
-    raw = er.SRC.tae_raw['a40']
-    def read(fmt, off):
-        return struct.unpack_from('<'+fmt, raw, off)
-    for i in range(read('i', 84)[0]):
-        key, off = read('qq', read('q',88)[0]+16*i)
-        if key == number:
-            kind, body = read('qq',read('q',off+24)[0])
-            assert kind == 1
-            return read('i',body+8)[0]
-    raise KeyError(number)
 
 
 def source(cat, action):
@@ -54,17 +38,12 @@ def source(cat, action):
     else:
         name = er.action(index, action, False)['source']
     file, num = name.split('_')
-    if cat == 'Waraxe' and action!='PairedRun':
-        assert original_alias(int(num)) == 25000000 + int(num), name
     return name, er.SRC.hkx_name('a'+str(int(file[1:])), int(num))
 
 
 @lru_cache(None)
 def geometry(cat):
-    if cat != 'Club':
-        return a.envelope(cat)
-    # A single shaft with a broader head encloses all three club meshes.
-    return (((0,-11,0),(0,23,0),3.7), ((-1,21,0),(-1,40,0),5.), ((0,39,0),(0,46,0),2.7))
+    return a.envelope(cat)
 
 
 @lru_cache(None)
@@ -123,10 +102,9 @@ def fit(cat, action):
     return tests
 
 # Normalize the duration per weighted step against the shipping four-step
-# cycle. AttackWindows.inc uses the same five decimal places. Clubs share
-# the mace clock and damage reference, even though the strike spacing differs.
-CYCLE = {'Waraxe':3.78325, 'Mace':3.76047, 'Club':3.76047}
-STAGE = OUT/'stage'
+# cycle. AttackWindows.inc uses the same five decimal places.
+CYCLE = {'Mace':3.76047}
+STAGE = OUT/'stage-shared-mace'
 
 
 def load_fit(cat, action):
@@ -137,17 +115,6 @@ def load_fit(cat, action):
 def folder(cat, suffix):
     dest = STAGE/OAR/(cat+' '+suffix)
     dest.mkdir(parents=True,exist_ok=True)
-    if cat == 'Club':
-        conf = json.loads((MOD/OAR/('Mace '+suffix)/'config.json').read_text(encoding='utf-8-sig'))
-        conf['name'] = 'Club '+suffix+' (player)'
-        conf['description'] = 'Парные двуручники для двух одноручных дубин STB.'
-        # Keep the step-specific priority above the fallback for step one.
-        conf['priority'] += 300000
-        for left in [False, True]:
-            forms = [dict(condition='IsEquipped',requiredVersion='1.0.0.0',
-                          Form=dict(pluginName='STB.esp',formID=fid),**{'Left hand':left}) for fid in CLUBS]
-            conf['conditions'].append(dict(condition='OR',requiredVersion='1.0.0.0',Conditions=forms))
-        (dest/'config.json').write_text(json.dumps(conf,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     return dest
 
 
@@ -234,15 +201,13 @@ def ground(cat):
         (STAGE/idle).mkdir(parents=True, exist_ok=True)
         (STAGE/idle/'config.json').write_bytes((MOD/idle/'config.json').read_bytes())
         paired_anatomy.build_idle(STAGE/idle/'dw1hm1hmidle.hkx')
-    index, run = SETS[cat]
+    index = SETS[cat][0]
     steps = [er.action(index, action, False) for action in ACTIONS[:3]]
     left = np.array([d['cancel_left'] for d in steps])
     windows = np.round(CYCLE[cat]*left/left.sum(),5)
     windows[-1] += CYCLE[cat]-windows.sum()
-    move,blend = [],[]
-    for i,action in enumerate(ACTIONS[:4]):
-        sprint = i==3
-        w = run if sprint else index
+    for i,action in enumerate(ACTIONS[:3]):
+        w = index
         d = er.action(w,action,False)
         key = d['source']
         pos,rot = load_fit(cat, action)
@@ -250,11 +215,11 @@ def ground(cat):
         assert len(hits)==2 and {h[2][0] for h in hits}=={'WEAPON','SHIELD'}
         # The DLL factors out the existing HKX sample interval when applying
         # weapon speed. Retime poses, translations and events together.
-        tick = (1/36 if cat!='Waraxe' else 2/81) if sprint else 7/225
-        seconds = tick if sprint else windows[i]/d['cancel_left']
+        tick = 7/225
+        seconds = windows[i]/d['cancel_left']
         last = min(len(pos)//2,int(d['cancel_move'])+ec.TAIL)
         c = ec.Clip(dlc.era_info(d),0,last,speed=1/(30*seconds))
-        events = ec.attack_events(c,windows=['','Left'] if sprint else [''],cancel='cancelLeft',hits=hits,quiet=True)
+        events = ec.attack_events(c,windows=[''],cancel='cancelLeft',hits=hits,quiet=True)
         events += [(0.,'STB_EC_RootMotion'),(c.duration-.016,'attackStop')]
         events = dlc.correct_hit_events(events,c.duration)
         frames = int(round(c.duration*2/tick))
@@ -267,12 +232,8 @@ def ground(cat):
         path = np.column_stack([np.interp(clock,times,column) for column in xyz.T])
         path[-1] = xyz[-1]
         events += [(tm,'animmotion %.2f %.2f %.2f'%tuple(pt)) for tm,pt in zip(clock,path)]
-        target = folder(cat,'Paired'+str(1 if sprint else i+1))/(RUN if sprint else CW)
+        target = folder(cat,'Paired'+str(i+1))/CW
         emit(target,u.interpolate(pos,t),u.interpolate(rot,t,True),duration,events)
-        if not sprint:
-            move.append((d['cancel_move']-min(h[0] for h in hits)+1)*seconds)
-            blend.append(bevy()[1][key][0]/30)
-    return move,blend
 
 
 def jumping(cat):
@@ -297,8 +258,6 @@ def jumping(cat):
     dest = folder(cat,'Pair Jump')/'TSW'
     for mode,name,action in zip(['air','full','short'],JUMPS,ACTIONS[4:]):
         pos,rot = load_fit(cat,action)
-        if cat in ('Club','Waraxe') and mode!='short':
-            rot=aim_short_heads(pos,rot)
         if mode=='air':
             last = pos[-1].copy(),rot[-1].copy()
         if mode=='short':
@@ -322,33 +281,19 @@ def jumping(cat):
 
 
 def build():
-    values={}
-    for cat in SETS:
-        values[cat]=ground(cat)
-        jumping(cat)
-    write_ini(values)
+    # Keep original animations and the shipped combo/transition clocks
+    # verbatim. Clubs and maces resolve to the same type-4 folders.
+    for rel in (INI, OAR/'Mace Paired1'/RUN):
+        (STAGE/rel).parent.mkdir(parents=True, exist_ok=True)
+        (STAGE/rel).write_bytes((MOD/rel).read_bytes())
+    for path in (MOD/OAR).glob('Waraxe Pair*/**/*.hkx'):
+        dest = STAGE/path.relative_to(MOD)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(path.read_bytes())
+    ground('Mace')
+    jumping('Mace')
 
 
-def write_ini(values):
-    ini=(MOD/INI).read_bytes()
-    for cat in ('Waraxe','Mace'):
-        move,blend=values[cat]
-        if cat=='Mace':
-            # Same runtime type for clubs and maces. Wait for the longer
-            # recovery before allowing movement to interrupt either pose.
-            move=np.maximum(move,values['Club'][0])
-            blend=np.maximum(blend,values['Club'][1])
-        block=['Paired = 3']
-        for field,items in [('Move',move),('Blend',blend)]:
-            block.extend(f'{field}Paired{i} = {v:.3f}' for i,v in enumerate(items,1))
-        start=ini.index(b'Paired = ',ini.index(('['+cat.lower()+']').encode()))
-        stop=ini.index(b'\n',ini.index(b'BlendPaired3',start))+1
-        if ini[stop:].startswith(b'BlendPaired4'):
-            stop=ini.index(b'\n',stop)+1
-        eol=b'\r\n' if b'\r\n' in ini else b'\n'
-        ini=ini[:start]+eol.join(v.encode() for v in block)+eol+ini[stop:]
-    (STAGE/INI).parent.mkdir(exist_ok=True,parents=True)
-    (STAGE/INI).write_bytes(ini)
 def inspect_pose(cat,pos,rot,subdiv=4):
     # Evaluate the same tapered arms as the fitter also BETWEEN output keys.
     t=np.arange(subdiv*(len(pos)-1)+1)/subdiv
@@ -494,15 +439,16 @@ def fit_one(item):
 def prepare():
     OUT.mkdir(exist_ok=True,parents=True)
     with ProcessPoolExecutor(max_workers=6) as pool:
-        list(pool.map(fit_one,[(cat,act) for cat in SETS for act in ACTIONS]))
+        list(pool.map(fit_one,[(cat,act) for cat in SETS for act in ACTIONS if act != 'PairedRun']))
 
 
 if __name__ == '__main__':
     import sys
     if len(sys.argv)>1:
-        cat=sys.argv[1]
-        ground(cat)
-        jumping(cat)
+        if sys.argv[1:] != ['Mace']:
+            raise SystemExit('Only Mace requires retargeting. Run without arguments for the current set.')
+        ground('Mace')
+        jumping('Mace')
     else:
         prepare()
         build()

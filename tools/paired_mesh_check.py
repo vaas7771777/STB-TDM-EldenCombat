@@ -1,5 +1,6 @@
 """Blender regression check for paired short weapons and player mace idle."""
 import argparse
+from configparser import ConfigParser
 import json
 from pathlib import Path
 import sys
@@ -12,6 +13,8 @@ import retarget_pairs as pairs
 
 
 def check(root, body):
+    config = ConfigParser()
+    config.read(root/pairs.INI, encoding="utf-8-sig")
     model = mesh.body(body)
     report = {}
     for cat in ('Mace', 'Waraxe'):
@@ -20,7 +23,8 @@ def check(root, body):
             raise ValueError(f'Missing geometry for {cat}')
         geometry = [(node, parts) for node in (pairs.u.WEAPON, pairs.a.SHIELD)]
         clips = {}
-        names = {str(i): (i, pairs.CW) for i in (1, 2, 3)}
+        steps = config[cat.lower()].getint("Paired")
+        names = {str(i): (i, pairs.CW) for i in range(1, steps+1)}
         names['run'] = (1, pairs.RUN)
         if cat == 'Mace':
             names['idle'] = (' Idle', 'dw1hm1hmidle.hkx')
@@ -36,7 +40,8 @@ def check(root, body):
             local = mesh.blend(clips[src], clips[dst], start, duration, 31)
             report[f'{cat} {src}-{dst} @{start:.4f}/{duration}'] = mesh.measure(model, geometry, local)
 
-        for src, dst in [('run', '1'), ('1', '2'), ('2', '3')]:
+        series = ['run'] + [str(i) for i in range(1, steps+1)]
+        for src, dst in zip(series, series[1:]):
             window = clips[src][0].times('AttackWinStart')[0]
             for offset in (0., .045, .09):
                 transition(src, dst, window+offset, .225)
@@ -44,7 +49,7 @@ def check(root, body):
             for start in (0., 1., 2., 3., 5., 7.):
                 for fade in (.12, .20):
                     transition('idle', '1', start, fade)
-            for src in ('1', '2', '3', 'run'):
+            for src in series:
                 for fade in (.135, .225):
                     transition(src, 'idle', clips[src][0].duration-.015, fade)
     return report

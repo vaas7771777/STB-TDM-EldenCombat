@@ -149,7 +149,7 @@ def paired_rates():
         assert series and sprint, key
         # Mixed folders are named "Pair <right> <left>".
         left = key.split()[-1]
-        references = {"sword": 1., "dagger": 1.3, "waraxe": .9, "mace": .8, "club": .8}
+        references = {"sword": 1., "dagger": 1.3, "waraxe": .9, "mace": .8}
         reference = references.get(left, 1.)
         # Two HKX pose samples per 30 fps Bevy action frame. Use each file's
         # actual clock, including the distinct old axe and mace conversions.
@@ -163,7 +163,7 @@ def paired_rates():
             assert abs(ground * avg / reference - 1.4) < .0001 and abs(run * avg - 1) < .0001, key
             continue
         rates[key] = (ground / reference, run / reference)
-    assert all(abs(a - b) < .0001 for a, b in zip(rates["mace"], rates["club"]))
+    assert "club" not in rates, "Clubs share the mace moveset"
     return rates
 
 
@@ -232,13 +232,6 @@ def render():
             fields.append(pair(*times))
             quick_multi.append(quick_times)
         base = paired_base(clips, name, config[name], light, finish)
-        if name == "mace":
-            # OAR swaps only the paired clips. Both routes use the same DLL row.
-            override = clips.copy()
-            for i in range(1, config[name].getint("Paired") + 1):
-                override[name, f"Paired{i}"] = clips["club", f"Paired{i}"]
-            assert fmt(paired_base(override, name, config[name], light, finish)) == fmt(base)
-            assert clips["club pair", "jump"] == clips["mace pair", "jump"]
         (hits, duration), = clips[name, "Light1"]
         first = duration / (finish if count == 1 else light) if hits > 1 else 1.
         fields.extend((fmt(base), fmt(first), pair(*rates[name]) if base else "{}"))

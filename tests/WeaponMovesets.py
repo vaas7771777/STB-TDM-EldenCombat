@@ -194,19 +194,21 @@ def check():
     clubs = [(4, None, fid) for fid in ("16DDB", "16DDF", "17765", "19945")]
     idle_rules, idle_files = configs[root / "Mace Paired Idle"]
     assert idle_files == ["dw1hm1hmidle.hkx"]
-    assert INI["mace"].getint("Paired") == INI["waraxe"].getint("Paired") == 3
+    assert INI["mace"].getint("Paired") == 3
+    assert INI["waraxe"].getint("Paired") == 4
+    assert not any(path.name.startswith("Club Pair") for path in configs)
     for right in [AXE, MACE, *clubs]:
         for left in [AXE, MACE, *clubs]:
             hands = (right, left)
-            assert all(matches(c, hands, {}) for c in idle_rules) == (hands == (MACE, MACE))
+            assert all(matches(c, hands, {}) for c in idle_rules) == (AXE not in hands)
             assert not all(matches(c, hands, {}, False) for c in idle_rules)
             checked += 1
             types = ["Waraxe" if item == AXE else "Mace" for item in hands]
-            group = "Club" if right in clubs and left in clubs else types[0]
+            group = types[0]
             attack, jump = group, group + " Pair Jump"
             if types[0] != types[1]:
                 attack, jump = "Pair " + " ".join(types), "Pair Jump " + " ".join(types)
-            for step in (1, 2, 3):
+            for step in range(1, 5 if hands == (AXE, AXE) else 4):
                 values = {**dict.fromkeys(STEPS.values(), 1), "917": step, "91B": 0}
                 for clip, name in (
                     ("dw1hm1hm_powerattack.hkx", f"{attack} Paired{step}"),

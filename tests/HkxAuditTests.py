@@ -75,31 +75,36 @@ class PairedKatanaTests(unittest.TestCase):
 
 
 class ShortWeaponTests(unittest.TestCase):
-    def test_paired_spine_and_elbow_limits(self):
+    def test_fitted_mace_spine(self):
         root = ROOT/"mods/Elden Combat"/OAR
         spine = {"parents": {0: -1, 4: 0, 24: 4, 25: 24, 26: 25}}
-        combo = "DW1HM1HM_PowerAttack.hkx"
-        sprint = "1HMLeftHand_AttackForwardSprint.hkx"
-        actions = [(f"{cat} Paired{i}", combo) for cat in ("Mace", "Waraxe") for i in (1, 2, 3)]
-        actions.extend([("Mace Paired1", sprint), ("Waraxe Paired1", sprint)])
-        for folder, name in actions:
-            c = Clip((root/folder/name).read_bytes())
+        for step in (1, 2, 3):
+            c = Clip((root/f"Mace Paired{step}"/"DW1HM1HM_PowerAttack.hkx").read_bytes())
             still = [ORIGIN]*c.frames
-            axe = folder.startswith("Waraxe")
             for j in range(c.frames):
                 chest = frame_at(c, spine, still, 26, None, j*c.dt)
                 elevation = apply(chest, (0., 1., 0.))[2]-chest[0][2]
-                self.assertLess(elevation, math.sin(math.radians(20 if axe else 14)), (folder, name, j))
-                if axe or name == sprint:
-                    for bone in (29, 32):
-                        # The native elbow folds around -X, moving +Z toward +Y.
-                        q = c.local(j, bone)[4:8]
-                        x, y, z = apply((ORIGIN, q, SCALE), (0., 0., 1.))
-                        self.assertLess(abs(x), .16 if axe else .06, (folder, j, bone))
-                        self.assertGreater(y, .10, (folder, j, bone))
-                        self.assertGreater(z, math.cos(math.radians(108)), (folder, j, bone))
-                        if folder == "Waraxe Paired3" and j == 56:
-                            self.assertGreater(z, math.cos(math.radians(22)))
+                self.assertLess(elevation, math.sin(math.radians(14)), (step, j))
+
+    def test_original_paired_sequences(self):
+        # Original EC clips use animated grips. Check their hand order and
+        # actual contact times, including both left hits in the axe finisher.
+        root = ROOT/"mods/Elden Combat"/OAR
+        def check(path, order, times):
+            c = Clip(path.read_bytes())
+            errors, warnings, hits = timeline(c, classify(path))
+            self.assertFalse(errors or warnings, path)
+            self.assertEqual("".join(hit[1] for hit in hits), order)
+            self.assertEqual([round(hit[0], 4) for hit in hits], times)
+            self.assertGreater(c.times("AttackWinStart")[0], hits[-1][4])
+
+        for i, (hands, times) in enumerate((
+            ("LR", [.5756, .9800]), ("RL", [.5756, 1.0111]),
+            ("RL", [.6533, .6983]), ("LLR", [.5444, 1.2289, 1.2739]),
+        ), 1):
+            check(root/f"Waraxe Paired{i}"/"DW1HM1HM_PowerAttack.hkx", hands, times)
+        for cat, times in (("Waraxe", [.5309, .8519]), ("Mace", [.5972, .9583])):
+            check(root/f"{cat} Paired1"/"1HMLeftHand_AttackForwardSprint.hkx", "LR", times)
 
     def test_paired_mace_idle_loop(self):
         path = ROOT/"mods/Elden Combat"/OAR/"Mace Paired Idle"/"dw1hm1hmidle.hkx"
@@ -108,7 +113,7 @@ class ShortWeaponTests(unittest.TestCase):
         stride = c.tracks*48
         self.assertEqual(c.pose[:stride], c.pose[-stride:])
 
-    def test_paired_mace_tilt_and_axe_finish(self):
+    def test_paired_mace_tilt(self):
         parents = {0: -1, 4: 0, 24: 4, 25: 24, 26: 25, 27: 26, 28: 27, 29: 28, 38: 29,
                    30: 26, 31: 30, 32: 31, 39: 32, 42: 38, 43: 39}
         # Vanilla DW_ShieldAdjustment supplies the left-hand transform at runtime.
@@ -129,24 +134,13 @@ class ShortWeaponTests(unittest.TestCase):
             self.assertLess(max(apply(p, (0., 1., 0.))[2]-p[0][2] for p in poses),
                             math.sin(math.radians(elevation)))
 
-        c = combo("Waraxe Paired3")
-        for hand, bone, tag in ((38, 42, "HitFrame.Left"), (39, 43, "HitFrame")):
-            for j in range(c.frames):
-                x, y = c.local(j, hand)[4:6]
-                self.assertGreater(1-2*(x*x+y*y), math.cos(math.radians(40)))
-            hit, = c.times(tag)
-            blade = (-12., 33., 0.)
-            x, y, z = apply(weapon(c, bone, hit), blade)
-            self.assertTrue(abs(x) < 31 and y > 67 and 39 < z < 85, (x, y, z))
-            points = [apply(weapon(c, bone, j*c.dt), blade) for j in range(76, 102)]
-            self.assertGreater(sum(map(math.dist, points, points[1:])), 23 if bone == 42 else 13)
-
     def test_paired_grip_and_sweep(self):
         parents = {0: -1, 4: 0, 24: 4, 25: 24, 26: 25, 27: 26, 28: 27, 29: 28, 38: 29,
                    30: 26, 31: 30, 32: 31, 39: 32, 42: 38, 43: 39}
         root = ROOT/"mods/Elden Combat"/OAR
         for cat, head in (("Mace", (.5, 42., 0.)), ("Waraxe", (-12., 33., 0.))):
-            paths = [root/f"{cat} Paired{i}"/"DW1HM1HM_PowerAttack.hkx" for i in (1, 2, 3)]
+            steps = 4 if cat == "Waraxe" else 3
+            paths = [root/f"{cat} Paired{i}"/"DW1HM1HM_PowerAttack.hkx" for i in range(1, steps+1)]
             paths.append(root/f"{cat} Paired1"/"1HMLeftHand_AttackForwardSprint.hkx")
             jump = root/f"{cat} Pair Jump"/"TSW"
             paths.extend(jump/f"{name}.hkx" for name in
@@ -154,14 +148,19 @@ class ShortWeaponTests(unittest.TestCase):
             for path in paths:
                 clip = Clip(path.read_bytes())
                 still = [ORIGIN]*clip.frames
+                cal = dict(parents=parents, names={k: "Shield" if k == 42 else "" for k in parents})
+                shield = local((0., -2.43454, 7.15921), (.405542, -.405542, -.578951, -.579558))
                 def pose(bone, t):
-                    return frame_at(clip, {"parents": parents}, still, bone, None, t)
-                for bone in (42, 43):
-                    grip = clip.local(0, bone)[:8]
-                    self.assertTrue(all(clip.local(i, bone)[:8] == grip for i in range(clip.frames)), path)
+                    return frame_at(clip, cal, still, bone, shield, t)
+                fitted = cat == "Mace" and "Sprint" not in path.name
+                if fitted:
+                    for bone in (42, 43):
+                        grip = clip.local(0, bone)[:8]
+                        self.assertTrue(all(clip.local(i, bone)[:8] == grip for i in range(clip.frames)), path)
                 errors, warnings, hits = timeline(clip, classify(path))
                 self.assertFalse(errors or warnings, path)
-                self.assertEqual(len(hits), 0 if classify(path) == "short" else 2)
+                expected = 3 if path.parent.name == "Waraxe Paired4" else 2
+                self.assertEqual(len(hits), 0 if classify(path) == "short" else expected)
                 for _, side, _, start, end, *_ in hits:
                     weapon = 42 if side == "L" else 43
                     sweep = (apply(pose(weapon, start + (end-start)*i/60), head) for i in range(61))
