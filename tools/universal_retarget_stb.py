@@ -351,6 +351,249 @@ class PairSolver(CoupledSolver):
         return np.concatenate([base,((span-np.clip(span,23.45,31.65))/.055)[...,None]],axis=-1)
 
 
+def smoothstep(t):
+    x = np.clip(t, 0., 1.)
+    return (3.-2.*x)*x*x
+
+
+def palm_axes(hand):
+    """Skyrim middle knuckle, thumb and back of the hand, in wrist space."""
+    if hand not in (u.ARMS["L"][-1], u.ARMS["R"][-1]):
+        raise ValueError("Unknown hand joint")
+    base = 67 if hand == u.ARMS['L'][-1] else 82
+    long = u.unit(ER.S_REF[base+6, :3])
+    across = ER.S_REF[base+3, :3]-ER.S_REF[base+12, :3]
+    thumb = u.unit(across-long*(across@long))
+    return long, thumb, np.cross(long, thumb)*(-1 if base == 67 else 1)
+
+
+def arm_components(fore, hand, axes):
+    """Forearm direction, wrist sin/cos components and two continuous roll inputs."""
+    X, Y, Z = np.eye(3)
+    long, thumb, back = (ER.qrot(hand, axis) for axis in axes)
+    # Parallel transport the thumb to the forearm normal plane. Also
+    # measure the roll stored on the elbow so twisting that joint cannot
+    # hide forearm rotation. The hinge supplies a stable axis at extension.
+    lateral = thumb-(long+Z)*thumb[..., 2:]/np.maximum(.05, 1.+long[..., 2:])
+    roll = np.arctan2(-lateral[..., :1], lateral[..., 1:2])
+    hinge = ER.qrot(fore, Z)
+    x, y = ER.qrot(fore, X), ER.qrot(fore, Y)
+    twist = np.arctan2(x[..., 1:2]-y[..., :1], x[..., :1]+y[..., 1:2])
+    return hinge, -thumb[..., 2:], -back[..., 2:], long[..., 2:], roll, twist
+
+
+def arm_envelope():
+    body = body_envelope()
+    for side in (-1, 1):
+        body.append(u.ellipsoid('upper chest', 'NPC Spine2 [Spn2]',
+                                (side*9.85, -9.0, 104.), (5.4, 5.65, 8.5)))
+        body.append(u.ellipsoid('upper chest', 'NPC Spine2 [Spn2]',
+                                (side*7.5, 2.6, 106.5), (5.2, 5.95, 8.8)))
+        body.append(u.ellipsoid('upper chest', 'NPC Spine2 [Spn2]',
+                                (side*7.8, 3.65, 100.), (5.5, 6.45, 9.)))
+    body.append(u.ellipsoid('head', 'NPC Head [Head]', (0., 2.2, 120.), (7.95, 10., 12.25)))
+    return body
+
+
+def band_solve(diag, reg, rhs):
+    """Block elimination for a symmetric positive definite pentadiagonal system."""
+    n, size = rhs.shape
+    eye = np.eye(size)
+    d = diag.copy()+np.diag(reg)[:, None, None]*eye
+    b = np.diag(reg, 1)[:, None, None]*eye
+    c = np.diag(reg, 2)
+    y = rhs.copy()
+    back = np.empty_like(d)
+    forward = np.empty_like(b)
+    for i in range(n):
+        # Round-off in a nonsymmetric pivot can grow along the entire
+        # clip because the lower band is represented by its transpose.
+        pivot = .5*(d[i]+d[i].T)
+        inv = np.linalg.inv(pivot)
+        inv = .5*(inv+inv.T)
+        back[i] = inv
+        y[i] = inv@y[i]
+        if i+1 < n:
+            forward[i] = inv@b[i]
+            d[i+1] -= b[i].T@forward[i]
+            y[i+1] -= b[i].T@y[i]
+        if i+2 < n:
+            b[i+1] -= c[i]*forward[i].T
+            d[i+2] -= c[i]**2*inv
+            y[i+2] -= c[i]*y[i]
+    for i in range(n-2, -1, -1):
+        y[i] -= forward[i]@y[i+1]
+        if i+2 < n:
+            y[i] -= c[i]*(back[i]@y[i+2])
+    return y
+
+
+def solve_arm_chain(pos, raw, target, make_solver, *, fixed=None, verbose=False):
+    """Fit the whole clip jointly on SO(3), with a hard optional landing seam.
+
+    make_solver supplies the grip and per-weapon residuals. Each frame has
+    a dense block of clavicle, arm, forearm and hand rotations. The velocity
+    and acceleration terms couple neighbouring blocks. Refine clearance
+    progressively down to quarter keys without inserting any new keys.
+    """
+    Z = np.array([0., 0., 1.])
+    n = len(raw)
+    if n < 3 or pos.shape != (n, 99, 3) or raw.shape != (n, 99, 4):
+        raise ValueError('Expected a complete 99-track STB action')
+    solver = make_solver(pos, raw.copy(), target)
+    solver.floor = {}
+    p, q = ER.fk(ER.S_PARENTS, pos, raw)
+    if not target['shared']:
+        for side in target['hands']:
+            j = target[side]['joint']
+            low = p[:, j, 2]+(ER.qrot(ER.qinv(q[:, j]), Z)@target['hull'].T).min(-1)
+            solver.floor[side] = np.clip(low-.2, .5, 1.8)
+    dim = 3*len(solver.joints)
+    bump = np.vstack([np.zeros(dim), np.eye(dim)*.0001]).reshape(-1, len(solver.joints), 3)
+    ids = np.arange(n)
+    eye = np.eye(n)
+    vel = np.diff(eye, axis=0)
+    acc = np.diff(eye, 2, axis=0)
+    stiffness = 570. if target['shared'] else 60.
+    drag = 22. if target['shared'] else 6.
+    reg = 1.65*eye+drag*vel.T@vel+stiffness*acc.T@acc
+    current = raw[:, ARM].copy()
+    initial = current.copy()
+    delta = np.zeros((n, dim))
+    if fixed is not None:
+        current[0] = fixed[ARM]
+    iterations = 150 if target['crossing'] else 89 if target['shared'] else 53
+    for it in range(iterations):
+        solver.final = smoothstep((it-18)/35.) if target['shared'] else 0.
+        solver.tight = smoothstep((it-30)/59.) if target['crossing'] else 0.
+        # Fit through the strike with a soft elbow first. Reinforce the
+        # signed hinge after the elbow plane and shared grip have settled.
+        if target['shared']:
+            solver.extension = 86.+1300.*solver.final if target.get('brake') else 64.
+            if target.get('full_extension'):
+                solver.extension = 64.+1400.*solver.final
+        else:
+            solver.extension = 24.+320.*smoothstep((it-18)/20.) if target.get('brake') else 24.
+        solver.grip_strength = min(1.75+2.6*solver.final+4.0*solver.tight if target['shared'] else 1.65, .025*1.30**it)
+        solver.raw[:, ARM] = current
+        solver.q[:, solver.joint_columns] = current
+        d = delta.reshape(n, 1, -1, 3)
+        f = solver.features(ids, d+bump)
+        jac = (f[:, 1:]-f[:, :1])*10000.
+        mat = jac@jac.transpose(0, 2, 1)
+        rhs = -np.einsum('ijk,ik->ij', jac, f[:, 0])
+        motion = u.qlog(ER.qmul(ER.qinv(current[:-1]), current[1:])).reshape(n-1, dim)
+        if solver.final or target.get('brake', 0.) > 0.:
+            speed = u.norm(motion.reshape(n-1, -1, 3)).max(1)
+            resistance = drag+solver.final*1280.*smoothstep((speed-.335)/.32)
+            extra = target.get('brake', 0.)
+            if extra:
+                resistance += extra*smoothstep((it-10)/26.)*smoothstep((speed-.315)/.36)
+            reg = 1.65*eye+vel.T@(resistance[:, None]*vel)+stiffness*acc.T@acc
+            rhs -= vel.T@(resistance[:, None]*motion)+stiffness*acc.T@np.diff(motion, axis=0)
+        else:
+            rhs -= drag*vel.T@motion+stiffness*acc.T@np.diff(motion, axis=0)
+        rhs -= 1.65*u.qlog(ER.qmul(ER.qinv(initial), current)).reshape(n, dim)
+        subdiv = 1 if it < 12 else 2 if it < 23 else 4
+        if it in (0, 12, 23):
+            frames = np.arange((n-1)*subdiv+1)/subdiv
+            dense = make_solver(u.interpolate(pos, frames), u.interpolate(raw, frames, True), target) if subdiv > 1 else solver
+        probe = d
+        if subdiv > 1:
+            actual = u.interpolate(current, frames, True)
+            dense.q[:, dense.joint_columns] = actual
+            dense.raw[:, ARM] = actual
+            probe = np.zeros((len(frames), 1, len(ARM), 3))
+        body, other, _ = dense.contacts(np.arange(len(probe)), probe)
+        margin = .72+.34*solver.final
+        bd, ot = np.nonzero(body < margin), np.nonzero(other < margin)
+        which = np.concatenate([bd[0], ot[0]])
+        if len(which):
+            used, back = np.unique(which, return_inverse=True)
+            split = len(bd[0])
+            sample = dense.near(used, probe[used]+bump, (back[:split], *bd[1:]), (back[split:], ot[1]))
+            C = (sample[:, 1:]-sample[:, :1])*10000.
+            weights = (4. if it < 5 else 26. if it < 13 else 175.+435.*solver.final)/subdiv
+            t = frames[which]
+            for idx, w in [(np.floor(t).astype(int), 1.-t%1), (np.ceil(t).astype(int), t%1)]:
+                values = weights*w
+                np.add.at(mat, idx, C[:, :, None]*(values[:, None]*C)[:, None, :])
+                np.add.at(rhs, idx, C*(values*(margin-sample[:, 0]))[:, None])
+        if fixed is not None:
+            mat[0] += 1.e8*np.eye(dim)
+            rhs[0] = 0.
+        step = band_solve(mat+(1.0 if it < 12 else 2.5)*np.eye(dim), reg, rhs)
+        gain = .58 if it < 12 else .37 if it < 54 else .25
+        max_step = .165 if it < 24 else .07 if it < 53 else .035 if it < 72 else .026 if target['crossing'] else .02
+        step *= np.minimum(gain, max_step/np.maximum(np.max(abs(step), axis=1, keepdims=True), 1.e-9))
+        if fixed is not None:
+            step[0] = 0.
+        current = u.unit(ER.qmul(current, u.qexp(step.reshape(n, -1, 3))))
+        if target['shared'] and it < 32:
+            # Remove separated IK branches while the grip is still settling.
+            # Average on SO(3) with the shortest arc on each side.
+            v = u.qlog(ER.qmul(ER.qinv(current[:-1]), current[1:]))
+            bad = u.norm(v).max(1)
+            gain = .38*smoothstep((np.maximum(bad[1:], bad[:-1])-.35)/.42)
+            current[1:-1] = ER.qmul(current[1:-1], u.qexp(np.diff(v, axis=0)*gain[:, None, None]))
+        if verbose and it%5 == 0:
+            print(it, 'gaps', body.min().round(2), other.min().round(2), 'step', abs(step).max().round(3), flush=True)
+    if 'settle' in target:
+        # The proxy chest includes a safety margin that can push the
+        # clavicles out of the verified equipped pose. Restore the authored
+        # recovery with zero slope at both ends before rebuilding twists.
+        current = rotation_mix(current, initial, target['settle'][:, None])
+    solved = raw.copy()
+    solved[:, ARM] = current
+    continuous_twists(solved, upper_step=28., forearm_step=30., spread_roll=True)
+    if fixed is not None:
+        solved[0, ARM + TWIST] = fixed[ARM + TWIST]
+    return u.stable_signs(u.unit(solved))
+
+
+def elbow_overextends(rot):
+    """Check the signed direction of bending, independently of forearm roll."""
+    forearms = [chain[2] for chain in u.ARMS.values()]
+    hinge = ER.qrot(rot[:, forearms], np.array([0., 0., 1.]))
+    return bool(np.any(hinge[..., 1] < 0.))
+
+
+def check_arm_chain(pos, rot, *, profile=None, contact=None):
+    """Regression bounds on this rig, including half keys, not human ROM norms."""
+    if not np.isfinite(rot).all() or not np.isfinite(pos).all():
+        raise ValueError('Non-finite arm pose')
+    check_shoulders(pos, rot)
+    step = ER.qmul(ER.qinv(rot[:-1]), rot[1:])
+    angle = np.degrees(u.norm(u.qlog(step)))
+    if angle[:, TWIST].max() > 35. or angle[:, ARM].max() > 55.:
+        raise ValueError('Discontinuous arm or twist track')
+    t = np.arange(2*len(rot)-1)*.5
+    local = u.interpolate(rot, t, True)
+    for side, (_, _, fore, hand) in u.ARMS.items():
+        hinge, radial, _, forward, roll, twist = arm_components(
+            local[:, fore], local[:, hand], palm_axes(hand))
+        flex = np.arctan2(hinge[:, 1], hinge[:, 2])
+        if flex.min() < 0. or flex.max() > np.radians(145.):
+            raise ValueError(f'Check {side} signed elbow flexion')
+        if np.max(abs(roll)) > np.radians(115.) or np.max(abs(twist)) > np.radians(36.):
+            raise ValueError(f'Check {side} forearm roll')
+        if (abs(hinge[:, 0]).max() > .17 or radial.max() > .50 or
+                radial.min() < -.70 or forward.min() < .42):
+            raise ValueError(f'Check {side} elbow plane or wrist bend')
+    if profile is not None:
+        p, q = ER.fk(ER.S_PARENTS, u.interpolate(pos, t), local)
+        hand = u.ARMS['L'][-1]
+        palm = p[:, hand]+ER.qrot(q[:, hand], np.asarray(profile['center_in_hand']))
+        hilt = ER.qrot(ER.qinv(q[:, u.WEAPON]), palm-p[:, u.WEAPON])
+        axis = ER.qrot(q[:, hand], np.asarray(profile['axis_in_hand']))
+        axis = ER.qrot(ER.qinv(q[:, u.WEAPON]), axis)
+        held = np.interp(t, np.arange(len(rot)), contact) > .99
+        if not held.any() or (u.norm(hilt[held][:, [0, 2]]).max() > 2. or
+                              hilt[held, 1].min() < -18. or hilt[held, 1].max() > -8. or
+                              axis[held, 1].min() < np.cos(np.radians(16.))):
+            raise ValueError('Lost supporting palm on shared grip')
+
+
 def axial_roll(rot, bone, axis):
     """Continuous signed rotation about a bind axis in the parent frame."""
     delta = ER.qmul(rot[:, bone], ER.qinv(ER.S_REF[bone, 4:8]))
