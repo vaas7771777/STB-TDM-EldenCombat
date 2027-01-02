@@ -117,16 +117,51 @@ class PostureFit(short.ShortFit):
         return np.concatenate(result, axis=-1)
 
 
+def clear_axe_crossing(pos, rot, weight):
+    """Give the raised arm room behind the shoulder, preserving the cutting arc."""
+    clav, upper, _, hand = u.ARMS['R']
+    bone = END['R']
+    def targets():
+        p, q = er.fk(er.S_PARENTS, pos, rot)
+        return p, q, p[:, bone]+er.qrot(q[:, bone], short.HEAD['Waraxe'])
+
+    _, _, goal = targets()
+    lift = u.qexp(np.radians(weight[:, None]*[0., -8., -10.]))
+    outward = u.qexp(np.radians(weight[:, None]*[0., 0., 6.]))
+    arm = er.qmul(rot[:, clav], rot[:, upper])
+    rot[:, clav] = er.qmul(lift, rot[:, clav])
+    rot[:, upper] = er.qmul(er.qinv(rot[:, clav]), er.qmul(outward, arm))
+    # Near extension the elbow can swivel freely about the shoulder-wrist
+    # axis. Move the elbow away from the back before realigning the edge.
+    z.swivel(pos, rot, 'R', -65.*weight)
+    p, q, head = targets()
+    swing = z._swing(u.unit(head-p[:, hand]), u.unit(goal-p[:, hand]))
+    rot[:, hand] = er.qmul(er.qinv(q[:, er.S_PARENTS[hand]]), er.qmul(u.qexp(swing), q[:, hand]))
+
+
 def mesh_clearance(cat, step, pos, rot, time, hits, clip):
     """Residuals on the skinned mesh around crossings and the run-to-cut blend."""
     def band(start, end, pad):
         outside = np.maximum(start-time, time-end)
         return np.cos(.5*np.pi*np.clip(outside/pad, 0., 1.))**2
 
+    if cat == 'Waraxe' and step == 1:
+        # The graph blends in from idle as the left axe is drawn across
+        # the body. Do not pack the entire wind-up into the last few keys.
+        if min(h[3] for h in hits) <= .30:
+            raise ValueError('Wind-up overlaps first contact')
+        z.soften_windup(rot, list(u.ARMS['L'][1:]), clip.dt, .17, .30, 20)
     if cat == 'Waraxe' and step == 4:
-        # Keep both wrists locked during the simultaneous finishing cut.
-        mark = max(h[0] for h in hits if h[1] == 'L')
+        first, mark = [h[0] for h in hits if h[1] == 'L']
         z.swivel(pos, rot, 'R', 14.*band(mark-.016, mark+.016, .11), shoulder=True)
+        dt = clip.dt
+        clear_axe_crossing(pos, rot, band(mark-2*dt, mark+dt, 6*dt))
+        # Open the left shoulder slightly during the earlier backswing.
+        clav, upper = u.ARMS['L'][:2]
+        arm = er.qmul(rot[:, clav], rot[:, upper])
+        turn = band(first-5*dt, first-2*dt, 6*dt)
+        rot[:, clav] = er.qmul(u.qexp(np.radians(3.*turn[:, None])*UP), rot[:, clav])
+        rot[:, upper] = er.qmul(er.qinv(rot[:, clav]), arm)
     if cat == 'Mace' and step == 2:
         mark = np.mean([h[0] for h in hits])
         z.swivel(pos, rot, 'L', -5.*band(mark-.053, mark-.006, .11), shoulder=True)
@@ -138,11 +173,27 @@ def mesh_clearance(cat, step, pos, rot, time, hits, clip):
         _, world = er.fk(er.S_PARENTS, pos, rot)
         delta = u.qexp(np.radians(lift[:, None])*[1., 0., 0.])
         rot[:, upper] = er.qmul(er.qinv(world[:, clav]), er.qmul(delta, world[:, upper]))
+        # Carry excess wrist pronation into the nearly straight left arm.
+        # Swivel keeps both the position and orientation of the axe fixed.
+        hand = u.ARMS['L'][-1]
+        roll = np.degrees(z.axial_roll(rot, hand, u.unit(er.S_REF[hand, :3])))
+        excess = .55*np.sign(roll)*np.maximum(abs(roll)-130., 0.)
+        for _ in range(5):
+            excess[1:-1] += .25*np.diff(excess, 2)
+        z.swivel(pos, rot, 'L', excess)
 
 
 def check_fit(cat, pos, before, solved, hits, dt):
     """Regression bounds calibrated for these short weapons and this paired idle."""
     z.check_shoulders(pos, solved)
+    if cat == 'Waraxe':
+        # A slow half-turn still collapses a skinned arm. Bound the total
+        # deflection from bind independently of the per-key velocity.
+        for j, limit in ((54, 71.), (58, 71.), (55, 23.), (59, 23.), (52, 166.), (56, 166.)):
+            delta = er.qmul(solved[:, j], er.qinv(er.S_REF[j, 4:8]))
+            peak = np.max(er.angle(u.unit(delta)))
+            if not np.isfinite(peak) or peak > limit:
+                raise ValueError((cat, er.S_NAMES[j], 'excessive skin roll', peak))
     pitch = z.chest_pitch(pos, solved)
     if not np.isfinite(pitch).all() or np.max(abs(pitch[:, 1])) >= 12.:
         raise ValueError((cat, 'chest relative to spine', pitch[:, 1].min(), pitch[:, 1].max()))
@@ -205,7 +256,7 @@ def fit(cat, step, clip, x, verbose=False):
     solved[:, short.JOINTS] = z.rotation_mix(solved[:, short.JOINTS], base[:, short.JOINTS],
                                             recovery[:, None]**3)
     mesh_clearance(cat, step, pos, solved, time, hits, clip)
-    z.continuous_twists(solved, upper_step=27., forearm_step=24.)
+    z.continuous_twists(solved, upper_step=27., forearm_step=24., spread_roll=cat == 'Waraxe')
     solved = u.stable_signs(u.unit(solved))
     check_fit(cat, pos, local, solved, hits, clip.dt)
     return solved

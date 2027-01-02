@@ -351,7 +351,54 @@ class PairSolver(CoupledSolver):
         return np.concatenate([base,((span-np.clip(span,23.45,31.65))/.055)[...,None]],axis=-1)
 
 
-def continuous_twists(rot, *, upper_step=None, forearm_step=None):
+def axial_roll(rot, bone, axis):
+    """Continuous signed rotation about a bind axis in the parent frame."""
+    delta = ER.qmul(rot[:, bone], ER.qinv(ER.S_REF[bone, 4:8]))
+    angle = np.unwrap(2*np.arctan2(delta[:, :3] @ axis, delta[:, 3]))
+    return angle - np.round(np.median(angle)/(2*np.pi))*(2*np.pi)
+
+
+def _soft_roll(angle, knee, tail):
+    excess = np.maximum(0., abs(angle)-knee)
+    return angle + np.sign(angle)*(tail*np.tanh(excess/tail)-excess)
+
+
+def _upper_roll(rot, upper, fore, first, second, angle):
+    """Split roll along the skinned upper arm without collapsing its middle.
+
+    Both upper-arm helpers affect the same cross section on STB. The second
+    is a child of the first, so its correction is relative to that rotated
+    frame. A nearly 180 degree difference from UpperArm collapses vertices
+    with equal weights even when every individual key is smooth.
+    """
+    rest = ER.S_REF
+    if ER.S_PARENTS[first] != upper or ER.S_PARENTS[second] != first:
+        raise ValueError('Unexpected upper-arm twist hierarchy')
+    axis = u.unit(rest[fore, :3])
+    child_axis = ER.qrot(ER.qinv(rest[first, 4:8]), axis)
+    knee, tail = np.radians([24., 46.])
+    proximal = _soft_roll(angle, knee, tail)
+    for _ in range(2):
+        proximal[1:-1] += .25*np.diff(proximal, 2)
+    distal = -.46*np.sign(proximal)*np.maximum(abs(proximal)-knee, 0.)
+    for j, roll, direction in ((first, proximal, axis), (second, distal, child_axis)):
+        rot[:, j] = ER.qmul(u.qexp(roll[:, None]*direction), rest[j, 4:8])
+
+
+def soften_windup(rot, chain, dt, start, end, iterations):
+    """Spread a fast entrance over the wind-up only. Preserve both endpoints."""
+    count = round(end/dt)+1
+    if not 0. < start < end or not 3 <= count <= len(rot):
+        raise ValueError('Invalid wind-up interval')
+    arm = u.stable_signs(u.unit(rot[:count, chain]))
+    smooth = arm.copy()
+    for _ in range(iterations):
+        smooth[1:-1] = u.unit(.25*smooth[:-2]+.5*smooth[1:-1]+.25*smooth[2:])
+    fade = np.clip((np.arange(count)*dt-start)/(end-start), 0., 1.)
+    rot[:count, chain] = rotation_mix(arm, smooth, np.cos(.5*np.pi*fade[:, None])**2)
+
+
+def continuous_twists(rot, *, upper_step=None, forearm_step=None, spread_roll=False):
     """Unwrap first. Multiplying principal angles by 0.5 creates a 180 degree jump at +/-pi."""
     from gen_ec_anims import ARM_TWIST, FOREARM_TWIST1, FOREARM_TWIST2, UPPERARM_TWIST1
     rest = ER.S_REF
@@ -361,9 +408,7 @@ def continuous_twists(rot, *, upper_step=None, forearm_step=None):
                                   (upper, fore, [(ut1, UPPERARM_TWIST1), (ut2, 0.)])):
             axis = u.unit(rest[end, :3])
             local = axis if bone == hand else ER.qrot(rest[upper, 4:8], axis)
-            delta = ER.qmul(rot[:, bone], ER.qinv(rest[bone, 4:8]))
-            angle = np.unwrap(2*np.arctan2(delta[:, :3] @ local, delta[:, 3]))
-            angle -= np.round(np.median(angle)/(2*np.pi))*(2*np.pi)
+            angle = axial_roll(rot, bone, local)
             step = upper_step if bone == upper else forearm_step
             if step is not None:
                 scale_max = max(abs(scale) for _, scale in twists)
@@ -376,8 +421,17 @@ def continuous_twists(rot, *, upper_step=None, forearm_step=None):
                         break
                     mask = fast[:-1] | fast[1:]
                     angle[1:-1] += .28*np.diff(angle, 2)*mask
+            if spread_roll and bone == upper:
+                _upper_roll(rot, upper, fore, ut1, ut2, angle*UPPERARM_TWIST1)
+                continue
             for target, scale in twists:
-                rot[:, target] = ER.qmul(u.qexp(angle[:, None]*scale*axis), rest[target, 4:8])
+                roll = angle*scale
+                if spread_roll:
+                    # Forearm helpers are siblings. Share large excursions
+                    # with the palm while preserving the original idle roll.
+                    excess = angle-_soft_roll(angle, *np.radians([27., 13.]))
+                    roll -= (.13 if target == ft1 else .06)*excess
+                rot[:, target] = ER.qmul(u.qexp(roll[:, None]*axis), rest[target, 4:8])
 
 
 def swivel(pos, rot, side, degrees, shoulder=False):

@@ -208,6 +208,31 @@ class GroundAnatomyTests(unittest.TestCase):
                 yield self.root/f"{cat} Paired{step}"/"DW1HM1HM_PowerAttack.hkx"
             yield self.root/f"{cat} Paired1"/"1HMLeftHand_AttackForwardSprint.hkx"
 
+    def test_paired_axe_skin_roll_and_opening(self):
+        # The second upper-arm helper is a child of the first. Limit the
+        # absolute rotation of both against the STB bind frame, not just
+        # the change per sample. Otherwise a gradual half-turn passes.
+        rest = {54: (-.707107, 0., -.707107, 0.), 55: IDENTITY,
+                58: (-.004212, -.707094, -.004212, .707095), 59: IDENTITY,
+                52: (-.706703, -.023924, -.706701, .023925),
+                56: (-.023927, -.706695, -.023923, .706709)}
+        for path in self.paired_paths():
+            if not path.parent.name.startswith("Waraxe"):
+                continue
+            c = Clip(path.read_bytes())
+            for j, bind in rest.items():
+                limit = 166. if j in (52, 56) else 71. if j in (54, 58) else 23.
+                turns = [norm(c.local(i, j)[4:8]) for i in range(c.frames)]
+                self.assertLess(max(angle(q, norm(bind)) for q in turns), limit, (path, j))
+                if j in (54, 58):
+                    self.assertLess(max(map(angle, turns, turns[1:])), 18., (path, j))
+        first = self.root/"Waraxe Paired1"/"DW1HM1HM_PowerAttack.hkx"
+        dt = Clip(first.read_bytes()).dt
+        # Measure the opening across the body relative to the moving shoulder.
+        path = [tuple(h-s for h, s in zip(hand, shoulder))
+                for i, (shoulder, hand) in enumerate(self.poses(first, [28, 38])) if i*dt <= .30]
+        self.assertLess(max(map(math.dist, path, path[1:])), 10.)
+
     def test_paired_chest_and_guard(self):
         # Model +Y in the Spine2 bind frame. Compare with the Spine-Neck
         # chord, so a whole-body lean or a turn is not counted as arching.

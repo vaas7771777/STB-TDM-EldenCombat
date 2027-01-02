@@ -22,11 +22,55 @@ HANDOFFS = {
 }
 
 
+def arm_sections(model):
+    """Select material points in overlapping bands along the bind-pose humeri."""
+    u = pairs.u
+    groups = {}
+    for side, helpers in (('L', (54, 55)), ('R', (58, 59))):
+        _, shoulder, elbow, _ = u.ARMS[side]
+        weight = np.zeros(len(model.vertices))
+        for bone, indices, _, values in model.groups:
+            if bone in (shoulder, *helpers):
+                weight[indices] += values[:, 0]
+        offset = model.vertices-u.REF_POS[shoulder]
+        axis = u.REF_POS[elbow]-u.REF_POS[shoulder]
+        along = (offset@axis)/(axis@axis)
+        radius = u.norm(offset-along[:, None]*axis)
+        rings = []
+        for center in np.arange(.15, .86, .10):
+            ids = np.flatnonzero((weight > .38) & (abs(along-center) < .10) & (radius > 1.3))
+            if len(ids):
+                rings.append((ids, radius[ids]))
+        if not rings:
+            raise ValueError(f'No weighted upper arm on {side}')
+        groups[side] = (shoulder, elbow, rings)
+    return groups
+
+
+def arm_radius(model, groups, local):
+    """Smallest mean radius relative to bind, including interpolated half-keys."""
+    p, q = mesh.ER.fk(mesh.ER.S_PARENTS, *local)
+    result = {side: float('inf') for side in groups}
+    for pos, rot in zip(p, q):
+        vertices = model.deform(pos, rot)
+        for side, (shoulder, elbow, rings) in groups.items():
+            axis = pairs.u.unit(pos[elbow]-pos[shoulder])
+            for ids, rest in rings:
+                offset = vertices[ids]-pos[shoulder]
+                distance = pairs.u.norm(offset-(offset@axis)[:, None]*axis)
+                ratio = float(np.mean(distance/rest))
+                if not np.isfinite(ratio):
+                    raise ValueError('Invalid skinned arm')
+                result[side] = min(result[side], ratio)
+    return result
+
+
 def check(root, body, metal='steel'):
     config = ConfigParser()
     config.read(root/pairs.INI, encoding="utf-8-sig")
     model = mesh.body(body)
     shapes = weapon_shapes(metal)
+    sections = arm_sections(model)
     report = {}
     for cat in ('Mace', 'Waraxe'):
         geometry = [(node, shapes[cat]) for node in (pairs.u.WEAPON, pairs.a.SHIELD)]
@@ -42,6 +86,8 @@ def check(root, body, metal='steel'):
             x[:, pairs.a.SHIELD, :3], x[:, pairs.a.SHIELD, 4:8] = pairs.a.shield_transform(cat, cat)
             local = mesh.interpolate(x, np.arange(2*clip.frames-1)/2)
             report[cat+key] = dict(sha256=digest, **mesh.measure(model, geometry, local))
+            if cat == 'Waraxe' and key != 'idle':
+                report[cat+key]['arm_radius'] = arm_radius(model, sections, local)
 
         def transition(src, dst, start, duration, rate=1.):
             local = mesh.blend(clips[src], clips[dst], start, duration, 31,
@@ -77,5 +123,12 @@ if __name__ == '__main__':
     args.output.write_text(json.dumps(results, indent=2), encoding='utf-8')
     count = sum(r['collisions'] for r in results.values())
     print(args.body, args.metal, 'samples', sum(r['n'] for r in results.values()), 'collisions', count)
+    # A contracted arm can have zero intersections precisely because it
+    # collapsed. These floors are specific to the tested NIF families.
+    floor = .75 if args.body.startswith('male_') else .50
+    for name, result in results.items():
+        for side, ratio in result.get('arm_radius', {}).items():
+            if ratio < floor:
+                raise RuntimeError(f'{name} {side} arm radius {ratio:.2f} below {floor}, see {args.output}')
     if count:
         raise RuntimeError(f'Mesh intersections detected, see {args.output}')
